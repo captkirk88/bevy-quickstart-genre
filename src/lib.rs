@@ -1,0 +1,46 @@
+//! bevy-genre
+//!
+//! Small utility crate to provide genre-oriented building blocks for Bevy games.
+//!
+//! Features:
+//! - `core` (default): Basic components, resources and traits for genre systems.
+//! - `rpg`, `strategy`, `action`, `roguelike`: Genre modules that add components/systems.
+//! - `turn_based`, `real_time`: Subgenre plug-ins that can be activated independently.
+
+// Re-export the core prelude when core feature is enabled.
+#[cfg(feature = "core")]
+pub mod core;
+#[cfg(feature = "core")]
+pub use core::prelude::*;
+
+// Subgenres (enabled when either turn_based or real_time feature is active)
+#[cfg(any(feature = "turn_based", feature = "real_time", feature = "idle"))]
+pub mod subgenre;
+
+// Genres
+#[cfg(feature = "rpg")]
+pub mod rpg;
+#[cfg(feature = "strategy")]
+pub mod strategy;
+#[cfg(feature = "action")]
+pub mod action;
+#[cfg(feature = "roguelike")]
+pub mod roguelike;
+
+// A small, intentionally minimal prelude for convenience when multiple features are enabled.
+pub mod prelude {
+    #[cfg(feature = "core")]
+    pub use crate::core::prelude::*;
+
+    #[cfg(feature = "turn_based")]
+    pub use crate::subgenre::turn_based::*;
+
+    #[cfg(feature = "real_time")]
+    pub use crate::subgenre::real_time::*;
+
+    #[cfg(feature = "idle")]
+    pub use crate::subgenre::idle::*;
+
+    #[cfg(feature = "rpg")]
+    pub use crate::rpg::*;
+}
