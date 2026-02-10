@@ -25,6 +25,7 @@ Examples & feature mapping (run with `--features "..."`):
 - `roguelike_turn_based` — features: `roguelike turn_based`
 - `roguelike_real_time` — features: `roguelike real_time`
 - `idle_demo` — features: `idle` (add `persistence` to test save/load helpers)
+- `bevy_pkv_demo` — features: `persistence bevy_pkv` — `cargo run --example bevy_pkv_demo --features "persistence bevy_pkv"` (demonstrates `PersistencePlugin` + `init_persistent_resource::<T>()`)
 
 To build all examples locally (CI uses a similar check):
 

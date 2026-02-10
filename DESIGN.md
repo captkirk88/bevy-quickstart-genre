@@ -22,3 +22,11 @@ This approach keeps things decoupled and lets a downstream project pick only the
 Notes:
 - Examples live in the `examples/` directory and are feature-gated; use the mapping in `README.md` to run them locally.
 - Experimental persistence helpers (JSON via `serde`) are available behind the `persistence` feature and are intentionally minimal to keep the core small and testable.
+
+Persistence design notes
+
+- File-based helpers: The crate provides small JSON save/load helpers for idle-related resources (`LastSeen`, `IdleCurrencyStore<String>`, `Prestige`) behind the `persistence` feature. These helpers are intentionally simple for tests and CI.
+- Platform-aware default path: `default_save_path()` uses the `directories` crate to choose a reasonable location for application data (e.g., `%APPDATA%/bevy-genre/save.json` on Windows).
+- Runtime key/value store: A lightweight `PkvStore` (file-backed JSON) and `PersistencePlugin` are included for simple runtime persistence needs and for testing.
+- Optional engine integration: If consumers want a robust, engine-level persistent key-value store with autosave semantics and typed persistent resources, enable the optional `bevy_pkv` dependency. The crate exposes `PersistencePlugin::new(company, game)` which inserts a `bevy_pkv::PkvStore` resource (when `bevy_pkv` is enabled). Apps can then call `init_persistent_resource::<T>()` to load/save typed resources automatically.
+- Future work: Consider wiring autosave, or adding a small convenience helper to automatically persist selected resources on a timer. For engine-grade persistence consider adopting `bevy_pkv` as the primary persistence backend.

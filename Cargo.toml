@@ -37,6 +37,10 @@ tracing = { version = "0.1", features = [
 # Optional persistence support (enabled by `persistence` feature)
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
+# Platform-aware save directory helper (optional, enabled by `persistence` feature)
+directories = { version = "6.0", optional = true }# Optional integration with `bevy_pkv` for engine-backed persistent key-value storage.
+bevy_pkv = { version = "0.15", optional = true }
+
 
 [features]
 # Features control which genre modules are compiled-into the library.
@@ -56,7 +60,8 @@ idle = ["core"]
 adventure = ["core"]
 # Optional JSON persistence helpers (enable with `--features persistence`)
 # Persistence currently targets idle resources and therefore depends on `idle`.
-persistence = ["serde", "serde_json", "idle"]
+# Also include the `directories` crate to provide a platform-aware default save directory.
+persistence = ["serde", "serde_json", "idle", "directories"]
 
 # Idiomatic Bevy code often triggers these lints, and the CI workflow treats them as errors.
 # In some cases they may still signal poor code quality however, so consider commenting out these lines.
@@ -140,6 +145,11 @@ required-features = ["idle"]
 name = "adventure_demo"
 path = "examples/adventure_demo.rs"
 required-features = ["adventure"]
+
+[[example]]
+name = "bevy_pkv_demo"
+path = "examples/bevy_pkv_demo.rs"
+required-features = ["persistence", "bevy_pkv"]
 
 [dev-dependencies]
 tempfile = "3.25"
