@@ -17,6 +17,12 @@ pub use core::prelude::*;
 #[cfg(any(feature = "turn_based", feature = "real_time", feature = "idle"))]
 pub mod subgenre;
 
+#[cfg(feature = "adventure")]
+pub mod adventure;
+
+#[cfg(feature = "persistence")]
+pub mod persistence;
+
 // Genres
 #[cfg(feature = "rpg")]
 pub mod rpg;

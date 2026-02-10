@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use bevy_genre::core::GenrePlugin;
 use bevy_genre::subgenre::idle::{
-    IdleGenerator, IdleGenre, IdlePassiveIncome, IdleUpgrades, IdleWallet, Prestige,
+    IdleGenerator, IdleGenre, IdlePassiveIncome, IdleUpgrades, IdleCurrencyStore, Prestige,
     PrestigeRequest,
 };
 
@@ -34,7 +34,9 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn(IdleGenerator(1.0)); // autoclicker
 
     // Small initial balance for testing
-    commands.insert_resource(IdleWallet { balance: 150.0 });
+    let mut store = IdleCurrencyStore::default();
+    store.add("gold".to_string(), 150.0);
+    commands.insert_resource(store);
 
     // Click power
     commands.insert_resource(ClickPower(1.0));
@@ -111,7 +113,7 @@ fn keyboard_system(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut commands: Commands,
-    mut wallet: ResMut<IdleWallet>,
+    mut wallet: ResMut<IdleCurrencyStore>,
     mut upgrades: ResMut<IdleUpgrades>,
     mut prestige_req: ResMut<PrestigeRequest>,
     mut click_power: ResMut<ClickPower>,
@@ -119,13 +121,13 @@ fn keyboard_system(
 ) {
     // Click (mouse left or space)
     if mouse.just_pressed(MouseButton::Left) || keys.just_pressed(KeyCode::Space) {
-        wallet.add(click_power.0);
+        wallet.add("gold".to_string(), click_power.0);
         info!("Clicked! +{:.2}", click_power.0);
     }
 
     // Buy generator
     if keys.just_pressed(KeyCode::KeyG) {
-        if wallet.spend(50.0) {
+        if wallet.spend(&"gold".to_string(), 50.0) {
             commands.spawn(IdleGenerator(1.0));
             info!("Bought generator for 50.00");
         } else {
@@ -135,7 +137,7 @@ fn keyboard_system(
 
     // Buy upgrade (global multiplier)
     if keys.just_pressed(KeyCode::KeyU) {
-        if wallet.spend(100.0) {
+        if wallet.spend(&"gold".to_string(), 100.0) {
             upgrades.purchase();
             info!("Bought upgrade; total upgrades: {}", upgrades.count);
         } else {
@@ -145,7 +147,7 @@ fn keyboard_system(
 
     // Buy click upgrade
     if keys.just_pressed(KeyCode::KeyC) {
-        if wallet.spend(25.0) {
+        if wallet.spend(&"gold".to_string(), 25.0) {
             click_power.0 += 1.0; // +1 currency per click
             info!("Bought click upgrade; click power: {:.2}", click_power.0);
         } else {
@@ -163,7 +165,7 @@ fn keyboard_system(
     if keys.just_pressed(KeyCode::KeyO) {
         info!(
             "Wallet: {:.2} | Prestige: {} | Upgrades: {} | Click: {:.2}",
-            wallet.balance, prestige.0, upgrades.count, click_power.0
+            wallet.balance(&"gold".to_string()), prestige.0, upgrades.count, click_power.0
         );
     }
 }
@@ -175,12 +177,12 @@ fn click_button_system(
         (&bevy::ui::Interaction, &ClickBtn),
         (Changed<bevy::ui::Interaction>, With<Button>),
     >,
-    mut wallet: ResMut<IdleWallet>,
+    mut wallet: ResMut<IdleCurrencyStore>,
     click_power: Res<ClickPower>,
 ) {
     for (interaction, _) in interaction_query.iter_mut() {
         if *interaction == bevy::ui::Interaction::Pressed {
-            wallet.add(click_power.0);
+            wallet.add("gold".to_string(), click_power.0);
             info!("Clicked UI button! +{:.2}", click_power.0);
         }
     }
@@ -202,11 +204,11 @@ fn prestige_button_system(
 }
 
 fn prestige_visibility_system(
-    wallet: Res<IdleWallet>,
+    wallet: Res<IdleCurrencyStore>,
     mut q: Query<&mut Visibility, With<PrestigeBtn>>,
 ) {
     for mut vis in q.iter_mut() {
-        if wallet.balance >= PRESTIGE_THRESHOLD {
+        if wallet.balance(&"gold".to_string()) >= PRESTIGE_THRESHOLD {
             *vis = Visibility::Visible;
         } else {
             *vis = Visibility::Hidden;
@@ -215,7 +217,7 @@ fn prestige_visibility_system(
 }
 
 fn status_text_system(
-    wallet: Res<IdleWallet>,
+    wallet: Res<IdleCurrencyStore>,
     prestige: Res<Prestige>,
     upgrades: Res<IdleUpgrades>,
     mut q: Query<&mut ::bevy::prelude::Text, With<StatusText>>,
@@ -228,7 +230,7 @@ fn status_text_system(
         };
         text.0 = format!(
             "Wallet: {:.2}{} | Upgrades: {}",
-            wallet.balance, prestige_part, upgrades.count
+            wallet.balance(&"gold".to_string()), prestige_part, upgrades.count
         );
     }
 }

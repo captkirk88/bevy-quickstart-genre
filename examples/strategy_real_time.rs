@@ -6,7 +6,8 @@
 //! Run with: `cargo run --example strategy_real_time --features "strategy real_time"`
 
 use bevy::prelude::*;
-use bevy_genre::prelude::*;
+use bevy_genre::GenrePlugin;
+use bevy_genre::Team;
 use bevy_genre::strategy::{StrategyGenre, StrategyResource, ResourceType};
 use bevy_genre::subgenre::real_time::{RealTimeGenre, Cooldown, TimeScale, GamePaused};
 

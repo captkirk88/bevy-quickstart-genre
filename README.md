@@ -15,9 +15,20 @@ Quickstart
 
 Enable features when depending on the crate or running examples.
 
-Run the example with the turn-based RPG combination:
+Examples & feature mapping (run with `--features "..."`):
+- `rpg_turn_based` — features: `rpg turn_based` — `cargo run --example rpg_turn_based --features "rpg turn_based"`
+- `rpg_real_time` — features: `rpg real_time`
+- `strategy_turn_based` — features: `strategy turn_based`
+- `strategy_real_time` — features: `strategy real_time`
+- `action_turn_based` — features: `action turn_based`
+- `action_real_time` — features: `action real_time`
+- `roguelike_turn_based` — features: `roguelike turn_based`
+- `roguelike_real_time` — features: `roguelike real_time`
+- `idle_demo` — features: `idle` (add `persistence` to test save/load helpers)
 
-cargo run --example rpg_turn_based --features "rpg turn_based"
+To build all examples locally (CI uses a similar check):
+
+`cargo build --examples --all-features`
 
 Design notes
 

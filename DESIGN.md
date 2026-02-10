@@ -18,3 +18,7 @@ Example: Turn-based RPG
 - `rpg::RpgGenre` optionally subscribes to `TurnStartEvent` and grants resources or consumes action points.
 
 This approach keeps things decoupled and lets a downstream project pick only the pieces they need.
+
+Notes:
+- Examples live in the `examples/` directory and are feature-gated; use the mapping in `README.md` to run them locally.
+- Experimental persistence helpers (JSON via `serde`) are available behind the `persistence` feature and are intentionally minimal to keep the core small and testable.

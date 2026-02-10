@@ -7,6 +7,8 @@
 
 use bevy::prelude::*;
 use bevy_genre::prelude::*;
+use bevy_genre::GenrePlugin;
+use bevy_genre::Team;
 use bevy_genre::strategy::{
     StrategyGenre, StrategyResource, ResourceType, Territory, FogOfWar,
 };

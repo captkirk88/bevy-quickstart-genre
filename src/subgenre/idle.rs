@@ -21,26 +21,7 @@ pub struct IdleTickEvent {
     pub amount: f32,
 }
 
-/// Resource representing player's current balance (currency).
-#[derive(Debug, Default, Resource)]
-pub struct IdleWallet {
-    pub balance: f64,
-}
 
-impl IdleWallet {
-    pub fn add(&mut self, amount: f64) {
-        self.balance += amount;
-    }
-
-    pub fn spend(&mut self, amount: f64) -> bool {
-        if self.balance >= amount {
-            self.balance -= amount;
-            true
-        } else {
-            false
-        }
-    }
-}
 
 /// Global upgrades affecting income (simple example: flat multiplier per purchase).
 #[derive(Debug, Resource)]
@@ -70,7 +51,8 @@ impl IdleUpgrades {
 }
 
 /// Prestige points gained when a player performs a prestige (soft reset).
-#[derive(Debug, Default, Resource)]
+#[cfg_attr(feature = "persistence", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Default, Resource, Clone)]
 pub struct Prestige(pub u32);
 
 /// Event to request a prestige (soft reset). Systems can trigger this event to perform prestige.
@@ -85,14 +67,59 @@ pub struct PrestigeAwardedEvent {
 
 /// Tracks last seen time to calculate offline progression.
 ///
-/// TODO: Research persistence approaches for saving/loading `LastSeen` between runs.
-/// Consider options:
-/// - Serialization: `serde` + `ron` / `serde_json` (simple, cross-platform)
-/// - Lightweight key/value or snapshot crates: `sled`, `sled-rocksdb`, or `confy` for config-style saves
-/// - Bevy-specific persistence crates/plugins (community crates that integrate with Bevy resources)
-/// Evaluate trade-offs: sync-on-exit vs periodic autosave, platform support (desktop/mobile), and testability.
-#[derive(Debug, Default, Resource)]
+/// Persistence: optional helpers are available when the `persistence` feature is enabled.
+/// This uses `serde` + `serde_json` to read/write `LastSeen` to disk for simple tests and
+/// demos. In the future we may add a more robust save system (snapshots, periodic autosave,
+/// platform-specific locations, or Bevy-integrated persistence plugins).
+#[cfg_attr(feature = "persistence", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Default, Resource, Clone)]
 pub struct LastSeen(pub f64);
+
+#[derive(Debug, Resource, Clone, Default)]
+pub struct IdleCurrencyStore<K = String> {
+    pub balances: std::collections::HashMap<K, f64>,
+}
+
+impl<K> IdleCurrencyStore<K>
+where
+    K: std::hash::Hash + Eq + Clone,
+{
+    pub fn add(&mut self, key: K, amount: f64) {
+        *self.balances.entry(key).or_insert(0.0) += amount;
+    }
+
+    pub fn spend(&mut self, key: &K, amount: f64) -> bool {
+        if let Some(v) = self.balances.get_mut(key) {
+            if *v >= amount {
+                *v -= amount;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn balance(&self, key: &K) -> f64 {
+        *self.balances.get(key).unwrap_or(&0.0)
+    }
+
+    pub fn clear(&mut self) {
+        self.balances.clear();
+    }
+}
+#[cfg(feature = "persistence")]
+impl LastSeen {
+    /// Save the `LastSeen` to `path` as JSON.
+    pub fn save_to_file(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let file = std::fs::File::create(path)?;
+        serde_json::to_writer(file, self).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+    }
+
+    /// Load `LastSeen` from `path` (JSON).
+    pub fn load_from_file(path: &std::path::Path) -> std::io::Result<Self> {
+        let file = std::fs::File::open(path)?;
+        serde_json::from_reader(file).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+    }
+}
 
 /// Manager that registers idle systems.
 #[derive(Default)]
@@ -100,7 +127,7 @@ pub struct IdleGenre;
 
 impl Genre for IdleGenre {
     fn build(&self, app: &mut App) {
-        app.init_resource::<IdleWallet>()
+        app.init_resource::<IdleCurrencyStore>()
             .init_resource::<IdleUpgrades>()
             .init_resource::<Prestige>()
             .init_resource::<LastSeen>()
@@ -117,7 +144,7 @@ fn idle_tick_system(
     mut last_seen: ResMut<LastSeen>,
     income_q: Query<(Entity, &IdlePassiveIncome)>,
     gen_q: Query<(Entity, &IdleGenerator)>,
-    mut wallet: ResMut<IdleWallet>,
+    mut wallet: ResMut<IdleCurrencyStore>,
     upgrades: Res<IdleUpgrades>,
     mut commands: Commands,
 ) {
@@ -160,7 +187,8 @@ fn idle_tick_system(
     // Apply upgrades multiplier and credit wallet
     let credited = total_income * (upgrades.multiplier() as f64);
     if credited > 0.0 {
-        wallet.add(credited);
+        // Default currency key is "gold" for idle crediting
+        wallet.add("gold".to_string(), credited);
         debug!("Credited {:.4} to wallet (mult x{})", credited, upgrades.multiplier());
     }
 
@@ -175,18 +203,20 @@ pub struct PrestigeRequest(pub bool);
 
 fn prestige_request_system(
     mut request: ResMut<PrestigeRequest>,
-    mut wallet: ResMut<IdleWallet>,
+    mut wallet: ResMut<IdleCurrencyStore>,
     mut upgrades: ResMut<IdleUpgrades>,
     mut prestige: ResMut<Prestige>,
     mut commands: Commands,
 ) {
     if request.0 {
+        // Consider gold balance for prestige calculation
+        let balance = wallet.balance(&"gold".to_string());
         // Simple formula: prestige awarded = floor(sqrt(balance / 1000))
-        let awarded = ((wallet.balance / 1000.0).sqrt().floor() as u32).max(0);
+        let awarded = ((balance / 1000.0).sqrt().floor() as u32).max(0);
         if awarded > 0 {
             prestige.0 += awarded;
             // Reset wallet and upgrades (soft reset)
-            wallet.balance = 0.0;
+            wallet.clear();
             upgrades.reset();
             commands.trigger(PrestigeAwardedEvent { awarded });
             info!("Prestige awarded: {}", awarded);
@@ -241,9 +271,9 @@ mod tests {
 
         // Wallet should have some balance (or set a large balance for test)
         {
-            let mut wallet = app.world_mut().resource_mut::<IdleWallet>();
+            let mut wallet = app.world_mut().resource_mut::<IdleCurrencyStore>();
             // ensure we have enough for prestige in tests
-            wallet.balance = wallet.balance.max(2500.0);
+            wallet.add("gold".to_string(), 2500.0);
         }
 
         // Request prestige by setting the request resource
@@ -258,8 +288,20 @@ mod tests {
         assert!(prestige.0 > 0);
 
         // Wallet reset (allow small rounding epsilon from a frame credit)
-        let wallet = app.world().get_resource::<IdleWallet>().unwrap();
+        let wallet = app.world().get_resource::<IdleCurrencyStore>().unwrap();
         // Allow small balance due to a frame credit after reset; should be minimal
-        assert!(wallet.balance < 1.0, "wallet not reset properly: {}", wallet.balance);
+        assert!(wallet.balance(&"gold".to_string()) < 1.0, "wallet not reset properly: {}", wallet.balance(&"gold".to_string()));
+    }
+
+    #[cfg(feature = "persistence")]
+    #[test]
+    fn last_seen_save_load_roundtrip() {
+        use tempfile::NamedTempFile;
+        let tmp = NamedTempFile::new().unwrap();
+        let path = tmp.path().to_path_buf();
+        let ls = LastSeen(123.456);
+        ls.save_to_file(&path).unwrap();
+        let loaded = LastSeen::load_from_file(&path).unwrap();
+        assert!((loaded.0 - 123.456).abs() < 1e-6);
     }
 }
