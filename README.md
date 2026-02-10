@@ -31,6 +31,34 @@ To build all examples locally (CI uses a similar check):
 
 `cargo build --examples --all-features`
 
+Persistence
+
+- Engine-backed PKV (recommended when available): enable the optional `bevy_pkv` dependency and use `PersistencePlugin` + `init_persistent_resource::<T>()` to load/save typed resources automatically.
+
+  Example: run the demo
+  `cargo run --example bevy_pkv_demo --features "persistence bevy_pkv"`
+
+  Example usage in your `App`:
+
+  ```rust
+  app.add_plugins(MinimalPlugins)
+      .add_plugins(bevy_genre::persistence::PersistencePlugin::new("company", "game"))
+      .init_persistent_resource::<GameSettings>();
+  ```
+
+- File-backed fallback (no `bevy_pkv`): use `init_fallback_persistent_resource::<T>(app, "key")` to load a resource from a per-type JSON file and enable save-on-change behavior (writes when the resource mutates).
+
+  Example: persist roguelike state
+  `cargo run --example roguelike_turn_based --features "roguelike persistence"`
+
+  Example usage in a genre build:
+
+  ```rust
+  use bevy_genre::persistence::init_fallback_persistent_resource;
+  init_fallback_persistent_resource::<ProcGenSeed>(app, "procgen_seed");
+  init_fallback_persistent_resource::<LootTable>(app, "loot_table");
+  ```
+
 Design notes
 
 - Each genre is a small `Genre` implementation. The crate exposes `GenrePlugin` to add them to a Bevy `App`.

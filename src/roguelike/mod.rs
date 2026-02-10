@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 use crate::core::Genre;
 
+#[cfg(feature = "persistence")]
+use serde::{Serialize, Deserialize};
+
 pub mod prelude {
     pub use super::{RoguelikeGenre, Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootRarity};
     pub use bevy::prelude::*;
@@ -21,6 +24,7 @@ impl Default for DungeonLevel {
 }
 
 /// Seed for procedural generation, allowing deterministic dungeon creation.
+#[cfg_attr(feature = "persistence", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone, Resource)]
 pub struct ProcGenSeed(pub u64);
 
@@ -40,6 +44,7 @@ fn rand_seed() -> u64 {
 }
 
 /// Loot rarity tiers.
+#[cfg_attr(feature = "persistence", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LootRarity {
     Common,
@@ -63,6 +68,7 @@ impl LootRarity {
 }
 
 /// A loot table entry.
+#[cfg_attr(feature = "persistence", derive(Serialize, Deserialize, PartialEq))]
 #[derive(Debug, Clone)]
 pub struct LootEntry {
     /// Identifier for the item to drop (could be an item ID or a reference to an item definition).
@@ -116,6 +122,7 @@ impl LootEntry {
 }
 
 /// Loot table component/resource for enemies, chests, or global loot settings.
+#[cfg_attr(feature = "persistence", derive(Serialize, Deserialize, PartialEq))]
 #[derive(Debug, Clone, Component, Resource, Default)]
 pub struct LootTable {
     pub entries: Vec<LootEntry>,
@@ -164,6 +171,15 @@ impl Genre for RoguelikeGenre {
         app.init_resource::<ProcGenSeed>()
             .add_observer(on_permadeath)
             .add_systems(Update, check_permadeath_system);
+
+        // Initialize persistence for key roguelike resources when the `persistence` feature is enabled.
+        #[cfg(feature = "persistence")]
+        {
+            use crate::persistence::init_fallback_persistent_resource;
+            // Persist procedural generation seed and loot table so runs can be made reproducible
+            init_fallback_persistent_resource::<ProcGenSeed>(app, "procgen_seed");
+            init_fallback_persistent_resource::<LootTable>(app, "loot_table");
+        }
     }
 }
 

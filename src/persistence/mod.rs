@@ -6,6 +6,7 @@ use std::io::{Result, Error, ErrorKind};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use serde::{Serialize, Deserialize};
+use serde::de::DeserializeOwned;
 use bevy::prelude::*;
 
 use crate::subgenre::idle::{LastSeen, IdleCurrencyStore, Prestige};
@@ -39,7 +40,103 @@ pub fn load_resources_from_file(path: &Path) -> Result<(Option<LastSeen>, IdleCu
     Ok((data.last_seen, store, data.prestige))
 }
 
-/// Returns a platform-appropriate default save path for the application (e.g. "%APPDATA%\\bevy-genre\\save.json").
+/// Generic helper: save any `Serialize` value as JSON to `path`.
+pub fn save_json_to_file<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    let file = File::create(path)?;
+    serde_json::to_writer(file, value).map_err(|e| Error::new(ErrorKind::Other, e))
+}
+
+/// Generic helper: load any JSON-serialized T from `path`.
+pub fn load_json_from_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    let file = File::open(path)?;
+    serde_json::from_reader(file).map_err(|e| Error::new(ErrorKind::Other, e))
+}
+
+/// Resource that holds the persistence path for a type `T` when using the fallback file-backed store.
+#[derive(Resource)]
+pub struct FallbackPersistence<T>(pub PathBuf, std::marker::PhantomData<T>);
+
+/// Initialize a persistent resource using the preferred backend:
+/// - If `bevy_pkv` is enabled, uses `init_persistent_resource::<T>()` so saves are handled by bevy_pkv.
+/// - Otherwise, tries to load from a file at `<base_dir>/<key>.json` and inserts the resource. Registers
+///   a save-on-change system that will persist the resource back to disk whenever it mutates.
+pub fn init_fallback_persistent_resource<T>(app: &mut App, key: &str)
+where
+    T: Resource + Default + Serialize + DeserializeOwned + Send + Sync + 'static,
+{
+    // If bevy_pkv is available, prefer its typed persistence API
+    #[cfg(feature = "bevy_pkv")]
+    {
+        // `init_persistent_resource` is provided by bevy_pkv's AppExtensions when feature enabled
+        use bevy_pkv::prelude::PersistentResourceAppExtensions;
+        app.init_persistent_resource::<T>();
+    }
+
+    // Fallback: file-backed per-resource JSON in the platform data dir
+    #[cfg(not(feature = "bevy_pkv"))]
+    {
+        // Determine base directory from default_save_path (which returns a file path), get its parent
+        if let Some(mut base) = default_save_path() {
+            // default_save_path returns a file path like .../save.json; use parent dir
+            base.pop();
+            let mut path = base.clone();
+            path.push(format!("{}.json", key));
+
+            // Try to load existing value
+            if let Ok(value) = load_json_from_file::<T>(&path) {
+                app.insert_resource(value);
+            } else {
+                app.init_resource::<T>();
+            }
+
+            // Store persistence path for this type and register save-on-change system
+            app.insert_resource(FallbackPersistence::<T>(path, std::marker::PhantomData));
+            app.add_systems(Update, save_on_change_system::<T>);
+        } else {
+            // No suitable dir; just init resource so the app can keep running.
+            app.init_resource::<T>();
+        }
+    }
+}
+
+/// Test helper: same as `init_fallback_persistent_resource` but uses an explicit directory
+/// (useful for tests to avoid writing to platform dirs).
+#[doc(hidden)]
+pub fn init_fallback_persistent_resource_with_path<T>(app: &mut App, key: &str, dir: &Path)
+where
+    T: Resource + Default + Serialize + DeserializeOwned + Send + Sync + 'static,
+{
+    let mut path = dir.to_path_buf();
+    path.push(format!("{}.json", key));
+
+    if let Ok(value) = load_json_from_file::<T>(&path) {
+        app.insert_resource(value);
+    } else {
+        app.init_resource::<T>();
+    }
+
+    app.insert_resource(FallbackPersistence::<T>(path, std::marker::PhantomData));
+    app.add_systems(Update, save_on_change_system::<T>);
+}
+
+/// System: when a resource T changes (and is not newly added), save it to the configured file.
+fn save_on_change_system<T>(res: Res<T>, cfg: Option<Res<FallbackPersistence<T>>> )
+where
+    T: Resource + Serialize + DeserializeOwned + Send + Sync + 'static,
+{
+    if cfg.is_none() { return; }
+    let cfg = cfg.unwrap();
+
+    // Skip saves for newly added resources (e.g., the startup load/insert).
+    if res.is_added() { return; }
+
+    if res.is_changed() {
+        // Best-effort save; ignore errors (applications can add logging if desired)
+        let _ = save_json_to_file(&cfg.0, &*res);
+    }
+}
+
+/// Returns a platform-appropriate default save path for the application.
 /// Creates the parent directory if it does not exist. Returns `None` if the OS does not provide a suitable base dir.
 pub fn default_save_path() -> Option<std::path::PathBuf> {
     // Use `directories::BaseDirs` so we do not require application id strings and keep it simple across platforms.
