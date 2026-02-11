@@ -278,10 +278,10 @@ fn setup(mut commands: Commands) {
     // Loot table for boons
     commands.insert_resource(LootTable {
         entries: vec![
-            LootEntry { item_id: "attack_boon".into(), rarity: LootRarity::Common, weight_modifier: 30.0 },
-            LootEntry { item_id: "dash_boon".into(), rarity: LootRarity::Common, weight_modifier: 30.0 },
-            LootEntry { item_id: "health_boon".into(), rarity: LootRarity::Uncommon, weight_modifier: 25.0 },
-            LootEntry { item_id: "cooldown_boon".into(), rarity: LootRarity::Rare, weight_modifier: 15.0 },
+            LootEntry::<String> { item_id: "attack_boon".into(), rarity: LootRarity::Common, weight_modifier: 30.0 },
+            LootEntry::<String> { item_id: "dash_boon".into(), rarity: LootRarity::Common, weight_modifier: 30.0 },
+            LootEntry::<String> { item_id: "health_boon".into(), rarity: LootRarity::Uncommon, weight_modifier: 25.0 },
+            LootEntry::<String> { item_id: "cooldown_boon".into(), rarity: LootRarity::Rare, weight_modifier: 15.0 },
         ],
         guaranteed_drops: vec![],
     });

@@ -83,11 +83,13 @@ pub struct IdleCurrencyStore<K = String> {
 impl<K> IdleCurrencyStore<K>
 where
     K: std::hash::Hash + Eq + Clone,
-{
+{   
+    /// Add currency to the store (positive or negative).
     pub fn add(&mut self, key: K, amount: f64) {
         *self.balances.entry(key).or_insert(0.0) += amount;
     }
 
+    /// Spend currency; returns true if successful, false if insufficient funds.
     pub fn spend(&mut self, key: &K, amount: f64) -> bool {
         if let Some(v) = self.balances.get_mut(key) {
             if *v >= amount {
@@ -98,10 +100,12 @@ where
         false
     }
 
+    /// Get the current balance of a currency.
     pub fn balance(&self, key: &K) -> f64 {
         *self.balances.get(key).unwrap_or(&0.0)
     }
 
+    /// Clear all balances (used for prestige reset).
     pub fn clear(&mut self) {
         self.balances.clear();
     }

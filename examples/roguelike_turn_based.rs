@@ -231,22 +231,22 @@ fn setup(mut commands: Commands) {
     // Create loot table
     let loot_table = LootTable {
         entries: vec![
-            LootEntry {
+            LootEntry::<String> {
                 item_id: "health_potion".into(),
                 rarity: LootRarity::Common,
                 weight_modifier: 40.0,
             },
-            LootEntry {
+            LootEntry::<String> {
                 item_id: "attack_scroll".into(),
                 rarity: LootRarity::Uncommon,
                 weight_modifier: 25.0,
             },
-            LootEntry {
+            LootEntry::<String> {
                 item_id: "defense_rune".into(),
                 rarity: LootRarity::Uncommon,
                 weight_modifier: 25.0,
             },
-            LootEntry {
+            LootEntry::<String> {
                 item_id: "legendary_elixir".into(),
                 rarity: LootRarity::Legendary,
                 weight_modifier: 10.0,

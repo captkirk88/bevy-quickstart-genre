@@ -70,80 +70,68 @@ impl LootRarity {
 /// A loot table entry.
 #[cfg_attr(feature = "persistence", derive(Serialize, Deserialize, PartialEq))]
 #[derive(Debug, Clone)]
-pub struct LootEntry {
+pub struct LootEntry<T = String> {
     /// Identifier for the item to drop (could be an item ID or a reference to an item definition).
-    pub item_id: String,
+    pub item_id: T,
     /// Rarity tier of the item, affecting drop chances.
     pub rarity: LootRarity,
     /// Optional weight modifier to adjust drop chances (e.g., for player luck).
     pub weight_modifier: f32,
 }
 
-impl LootEntry {
+impl<T> LootEntry<T> {
+    pub fn new(item_id: T, rarity: LootRarity) -> Self {
+        Self { item_id, rarity, weight_modifier: 1.0 }
+    }
+}
+
+impl LootEntry<String> {
     pub fn common(item_id: impl Into<String>) -> Self {
-        Self {
-            item_id: item_id.into(),
-            rarity: LootRarity::Common,
-            weight_modifier: 1.0,
-        }
+        Self::new(item_id.into(), LootRarity::Common)
     }
 
     pub fn uncommon(item_id: impl Into<String>) -> Self {
-        Self {
-            item_id: item_id.into(),
-            rarity: LootRarity::Uncommon,
-            weight_modifier: 1.0,
-        }
+        Self::new(item_id.into(), LootRarity::Uncommon)
     }
 
     pub fn rare(item_id: impl Into<String>) -> Self {
-        Self {
-            item_id: item_id.into(),
-            rarity: LootRarity::Rare,
-            weight_modifier: 1.0,
-        }
+        Self::new(item_id.into(), LootRarity::Rare)
     }
 
     pub fn epic(item_id: impl Into<String>) -> Self {
-        Self {
-            item_id: item_id.into(),
-            rarity: LootRarity::Epic,
-            weight_modifier: 1.0,
-        }
+        Self::new(item_id.into(), LootRarity::Epic)
     }
 
     pub fn legendary(item_id: impl Into<String>) -> Self {
-        Self {
-            item_id: item_id.into(),
-            rarity: LootRarity::Legendary,
-            weight_modifier: 1.0,
-        }
+        Self::new(item_id.into(), LootRarity::Legendary)
     }
 }
 
 /// Loot table component/resource for enemies, chests, or global loot settings.
 #[cfg_attr(feature = "persistence", derive(Serialize, Deserialize, PartialEq))]
-#[derive(Debug, Clone, Component, Resource, Default)]
-pub struct LootTable {
-    pub entries: Vec<LootEntry>,
-    pub guaranteed_drops: Vec<String>,
+#[derive(Debug, Clone, Component, Resource)]
+pub struct LootTable<T = String> {
+    pub entries: Vec<LootEntry<T>>,
+    pub guaranteed_drops: Vec<T>,
 }
 
-impl LootTable {
+impl<T> Default for LootTable<T> {
+    fn default() -> Self {
+        Self { entries: Vec::new(), guaranteed_drops: Vec::new() }
+    }
+}
+
+impl<T> LootTable<T> {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn add_entry(mut self, item_id: impl Into<String>, rarity: LootRarity) -> Self {
-        self.entries.push(LootEntry {
-            item_id: item_id.into(),
-            rarity,
-            weight_modifier: 1.0,
-        });
+    pub fn add_entry(mut self, item_id: impl Into<T>, rarity: LootRarity) -> Self {
+        self.entries.push(LootEntry::new(item_id.into(), rarity));
         self
     }
 
-    pub fn add_guaranteed(mut self, item_id: impl Into<String>) -> Self {
+    pub fn add_guaranteed(mut self, item_id: impl Into<T>) -> Self {
         self.guaranteed_drops.push(item_id.into());
         self
     }

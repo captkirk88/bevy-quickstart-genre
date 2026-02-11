@@ -51,6 +51,10 @@ core = []
 rpg = ["core"]
 strategy = ["core"]
 action = ["core"]
+# New genre features
+automation = ["core"]
+mystery = ["core"]
+simulation = ["core"]
 # Roguelike often builds on RPG features; make it optional but allow it to enable `rpg` where needed.
 roguelike = ["core", "rpg"]
 # Subgenre features that can be plugged into any genre.
@@ -150,6 +154,21 @@ required-features = ["adventure"]
 name = "bevy_pkv_demo"
 path = "examples/bevy_pkv_demo.rs"
 required-features = ["persistence", "bevy_pkv"]
+
+[[example]]
+name = "automation_demo"
+path = "examples/automation_demo.rs"
+required-features = ["automation"]
+
+[[example]]
+name = "mystery_demo"
+path = "examples/mystery_demo.rs"
+required-features = ["mystery"]
+
+[[example]]
+name = "simulation_demo"
+path = "examples/simulation_demo.rs"
+required-features = ["simulation"]
 
 [dev-dependencies]
 tempfile = "3.25"

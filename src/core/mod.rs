@@ -5,9 +5,49 @@ use std::collections::VecDeque;
 use std::fmt::Debug;
 
 pub mod prelude {
-    pub use super::{Action, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, SkillQueue};
+    pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, SkillQueue};
     pub use bevy::prelude::*;
+
+    #[cfg(feature = "rpg")]
+    pub use super::system_params::Rpg;
+    #[cfg(feature = "strategy")]
+    pub use super::system_params::Strategy;
+    #[cfg(feature = "automation")]
+    pub use super::system_params::Automation;
+    #[cfg(feature = "mystery")]
+    pub use super::system_params::Mystery;
+    #[cfg(feature = "simulation")]
+    pub use super::system_params::Simulation;
+    #[cfg(feature = "roguelike")]
+    pub use super::system_params::Roguelike;
+    #[cfg(feature = "adventure")]
+    pub use super::system_params::Adventure;
+    #[cfg(feature = "action")]
+    pub use super::system_params::Action;
+    #[cfg(feature = "idle")]
+    pub use super::system_params::Idle;
 }
+
+pub mod system_params;
+
+#[cfg(feature = "rpg")]
+pub use system_params::Rpg;
+#[cfg(feature = "strategy")]
+pub use system_params::Strategy;
+#[cfg(feature = "automation")]
+pub use system_params::Automation;
+#[cfg(feature = "mystery")]
+pub use system_params::Mystery;
+#[cfg(feature = "simulation")]
+pub use system_params::Simulation;
+#[cfg(feature = "roguelike")]
+pub use system_params::Roguelike;
+#[cfg(feature = "adventure")]
+pub use system_params::Adventure;
+#[cfg(feature = "action")]
+pub use system_params::Action;
+#[cfg(feature = "idle")]
+pub use system_params::Idle;
 
 /// A lightweight marker for game "teams" or factions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Component)]
@@ -35,8 +75,9 @@ impl std::fmt::Debug for ActionQueue {
 }
 
 /// Simple action representation; games will typically extend/replace this.
+/// An item queued for later execution. Renamed from `Action` to make the intent clearer.
 #[derive(Debug, Clone)]
-pub struct Action {
+pub struct QueuedAction {
     pub actor: Entity,
     pub cost: i32,
     pub description: String,

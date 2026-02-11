@@ -32,6 +32,12 @@ pub mod strategy;
 pub mod action;
 #[cfg(feature = "roguelike")]
 pub mod roguelike;
+#[cfg(feature = "automation")]
+pub mod automation;
+#[cfg(feature = "mystery")]
+pub mod mystery;
+#[cfg(feature = "simulation")]
+pub mod simulation;
 
 // A small, intentionally minimal prelude for convenience when multiple features are enabled.
 pub mod prelude {
@@ -49,4 +55,13 @@ pub mod prelude {
 
     #[cfg(feature = "rpg")]
     pub use crate::rpg::*;
+
+    #[cfg(feature = "automation")]
+    pub use crate::automation::*;
+
+    #[cfg(feature = "mystery")]
+    pub use crate::mystery::*;
+
+    #[cfg(feature = "simulation")]
+    pub use crate::simulation::*;
 }

@@ -18,13 +18,13 @@ fn procgen_seed_and_loot_table_roundtrip() {
     let tmp_table = NamedTempFile::new().unwrap();
     let table_path = tmp_table.path();
 
-    let table = LootTable::new()
+    let table: LootTable<String> = LootTable::new()
         .add_entry("potion", LootRarity::Common)
         .add_entry("rare_sword", LootRarity::Rare)
         .add_guaranteed("gold_coin");
 
     save_json_to_file(table_path, &table).unwrap();
-    let loaded_table: LootTable = load_json_from_file(table_path).unwrap();
+    let loaded_table: LootTable<String> = load_json_from_file(table_path).unwrap();
 
     // equality is derived when `persistence` is enabled
     assert_eq!(loaded_table.entries.len(), table.entries.len());

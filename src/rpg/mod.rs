@@ -14,6 +14,7 @@ pub mod prelude {
 
 use std::collections::HashSet;
 
+
 /// Health component for living entities.
 #[derive(Debug, Clone, Copy, Component)]
 pub struct Health(pub i32);
@@ -86,18 +87,30 @@ pub struct SkillInfo {
 }
 
 /// A player's skill tree: unlocked skills by id.
+/// Generic over the key type `K`. Defaults to `String` for convenience.
 #[derive(Default, Resource)]
-pub struct SkillTree {
-    pub unlocked: HashSet<String>,
+pub struct SkillTree<K = String>
+where
+    K: Eq + std::hash::Hash,
+{
+    pub unlocked: HashSet<K>,
 }
 
-impl SkillTree {
-    pub fn learn(&mut self, skill_id: impl Into<String>) {
+impl<K> SkillTree<K>
+where
+    K: Eq + std::hash::Hash,
+{
+    /// Learn/unlock a skill with a key convertible into `K`.
+    pub fn learn(&mut self, skill_id: impl Into<K>) {
         self.unlocked.insert(skill_id.into());
     }
+}
 
+// Convenience helpers for the common `String` key case
+impl SkillTree<String> {
+    /// Check membership by `&str` for `String`-backed skill trees.
     pub fn has(&self, skill_id: &str) -> bool {
-        self.unlocked.contains(skill_id)
+        self.unlocked.contains(&skill_id.to_string())
     }
 }
 
