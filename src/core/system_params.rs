@@ -101,6 +101,8 @@ pub struct Automation<'w, 's> {
     belts: Query<'w, 's, (Entity, &'static mut crate::automation::Belt)>,
     /// Read-only transforms used for distance checks.
     transforms: Query<'w, 's, &'static Transform>,
+    /// Global automation configuration (default distances, rates, etc.)
+    config: Option<Res<'w, crate::automation::AutomationConfig>>,
     commands: Commands<'w, 's>,
     // Keep the `'s` lifetime referenced so the SystemParam derive is happy.
     _marker: std::marker::PhantomData<&'s ()>,
@@ -122,30 +124,10 @@ impl<'w, 's> Automation<'w, 's> {
 
 
     /// Attach a conveyor entity to a belt entity using this `Automation`'s internal queries.
+    /// Delegates to `crate::automation::attach_conveyor_to_belt` for the actual attachment logic.
     /// Returns Err if belt/conveyor missing or if distance > belt.max_attach_distance.
     pub fn attach_conveyor(&mut self, belt: Entity, conveyor: Entity) -> Result<(), String> {
-        // Get transforms
-        let belt_tf = self.transforms.get(belt).map_err(|_| "belt transform not found".to_string())?;
-        let conv_tf = self.transforms.get(conveyor).map_err(|_| "conveyor transform not found".to_string())?;
-
-        // Get belt component mutably
-        let (_be, mut belt_comp) = self.belts.get_mut(belt).map_err(|_| "belt component not found".to_string())?;
-
-        // Check distance
-        let dist = (belt_tf.translation - conv_tf.translation).length();
-        if dist > belt_comp.max_attach_distance {
-            return Err(format!("conveyor too far: {:.3} > {:.3}", dist, belt_comp.max_attach_distance));
-        }
-
-        // Ensure conveyor component exists on the conveyor entity
-        self.commands.entity(conveyor).insert(crate::automation::Conveyor::default());
-
-        // Add to belt list if not already present
-        if !belt_comp.conveyors.contains(&conveyor) {
-            belt_comp.conveyors.push(conveyor);
-        }
-
-        Ok(())
+        crate::automation::attach_conveyor_to_belt(belt, conveyor, &self.transforms, &mut self.belts, &mut self.commands, self.config.as_deref())
     }
 }
 

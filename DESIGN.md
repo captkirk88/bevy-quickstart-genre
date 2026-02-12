@@ -12,6 +12,19 @@ Extensibility pattern
 - To subscribe a genre to a subgenre (e.g., turn-based), use `#[cfg(feature = "turn_based")]` to conditionally add systems that listen for subgenre events or resources.
 - Subgenres can be written to be generic (e.g., "turn manager" or "initiative manager") and include extension points via events and resources.
 
+Automation design notes
+
+- `automation` provides machine components, per-entity `EntityInventory` components, a global `Inventory` fallback resource, conveyor components (`Conveyor`, `Belt`), recipe processing (`Recipe`/`RecipeRegistry`), and production tracking (`ProductionStats`).
+- Machines prefer `EntityInventory` when present and fall back to the global `Inventory` resource; conveyors move items between `EntityInventory` components and deposit to global inventory when a destination lacks an inventory.
+- `AutomationConfig` provides global defaults (e.g., default conveyor attach distance and default conveyor rate).
+- Recipes are explicit mappings of `inputs` -> `amount` consumed per batch and `outputs` -> `amount` produced per batch; each completed batch (machine progress >= 1.0) atomically consumes inputs and produces all outputs. If inputs are missing, the machine will be stopped and a `MachineStoppedEvent` emitted.
+
+Strategy design notes
+
+- `strategy` provides lightweight unit and building components and example systems implementing unit production, movement, and combat.
+- Events like `UnitCreatedEvent`, `UnitMovedEvent`, and `UnitAttackedEvent` allow downstream systems and examples to observe and react to unit lifecycle changes.
+
+
 Example: Turn-based RPG
 
 - `turn_based::TurnManager` publishes `TurnStartEvent` and `TurnEndEvent` and keeps a `TurnCounter` resource.

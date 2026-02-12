@@ -5,7 +5,7 @@ Lightweight Bevy utilities for experimenting with game genres and subgenres.
 Features
 - core (default): Shared resources and traits
 - rpg: RPG components & systems
-- strategy: Strategy-specific utilities (planned)
+- strategy: Strategy-specific utilities (units, buildings, production, movement, combat) (added)
 - action: RTS / action utilities (planned)
 - roguelike: Roguelike helpers (builds on RPG)
 - turn_based: Subgenre plugin providing turn progression
@@ -25,6 +25,8 @@ Examples & feature mapping (run with `--features "..."`):
 - `roguelike_turn_based` — features: `roguelike turn_based`
 - `roguelike_real_time` — features: `roguelike real_time`
 - `idle_demo` — features: `idle` (add `persistence` to test save/load helpers)
+- `automation_demo` — features: `automation` (automation recipes, conveyors, production stats)
+- `strategy_real_time` / `strategy_turn_based` — features: `strategy` (basic RTS-style production, movement, combat examples)
 - `bevy_pkv_demo` — features: `persistence bevy_pkv` — `cargo run --example bevy_pkv_demo --features "persistence bevy_pkv"` (demonstrates `PersistencePlugin` + `init_persistent_resource::<T>()`)
 
 To build all examples locally (CI uses a similar check):

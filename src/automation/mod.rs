@@ -10,7 +10,7 @@ pub mod prelude {
 /// plug into the automation systems.
 pub trait MachineSpec: Component + Clone + Send + Sync + 'static {
     /// Key type for the product this machine produces.
-    type Key: Eq + std::hash::Hash + Clone + Send + Sync + 'static;
+    type Key: Eq + std::fmt::Debug + std::hash::Hash + Clone + Send + Sync + 'static + ToString;
 
     /// Units produced per second.
     fn production_rate(&self) -> f32;
@@ -40,9 +40,20 @@ impl MachineSpec for Machine {
     fn product_key(&self) -> Self::Key { self.product.clone() }
 }
 
-/// Machine runtime state (expandable).
-#[derive(Debug, Clone, Copy, Default, Component)]
-pub struct MachineState(pub f32);
+/// Status for a machine (Running/Stopped/Error).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineStatus { Running, Stopped, Error }
+
+/// Machine runtime state (progress + status).
+#[derive(Debug, Clone, Component)]
+pub struct MachineState {
+    pub progress: f32,
+    pub status: MachineStatus,
+}
+
+impl Default for MachineState {
+    fn default() -> Self { Self { progress: 0.0, status: MachineStatus::Running } }
+}
 
 /// Trait describing an inventory-like resource.
 /// Implementations are free to pick their own key type via `Key`.
@@ -57,7 +68,16 @@ pub trait InventorySpec: Resource + Default + Send + Sync + 'static {
 
 
 /// Simple inventory for produced items. Default keyed by `String` for convenience.
-#[derive(Debug, Default, Resource)]
+///
+/// Notes:
+/// - This type can be used both as a `Resource` for global storage (shared hub, player
+///   wallet, or central storage) and as a `Component` when attached to an entity.
+/// - Systems in this crate follow the precedence: if an entity has an `EntityInventory`
+///   attached, production and transfers prefer the entity-local inventory. When an
+///   entity inventory is missing, items fall back to the global `Inventory` resource.
+/// - `Conveyor` transfers operate between `EntityInventory` components and deposit into
+///   the global `Inventory` when destination entities do not have an `EntityInventory`.
+#[derive(Debug, Default, Resource, Component)]
 pub struct Inventory<K = String> {
     pub items: std::collections::HashMap<K, i64>,
 }
@@ -88,6 +108,68 @@ where
     }
 }
 
+/// Track production totals per product key (generic over product key type `K`).
+#[derive(Debug, Default, Resource)]
+pub struct ProductionStats<K = String> {
+    pub totals: std::collections::HashMap<K, i64>,
+}
+
+impl<K> ProductionStats<K>
+where
+    K: Eq + std::hash::Hash + Clone + Send + Sync + 'static,
+{
+    pub fn add(&mut self, key: K, amount: i64) {
+        *self.totals.entry(key).or_insert(0) += amount;
+    }
+
+    pub fn get(&self, key: &K) -> i64 { *self.totals.get(key).unwrap_or(&0) }
+}
+
+/// Recipe describing required inputs and batch outputs for a machine.
+///
+/// - `inputs`: maps ingredient key -> amount consumed per batch.
+/// - `outputs`: maps product key -> amount produced per batch.
+///
+/// Processing: a machine accumulates `progress`; each completed batch (progress >= 1.0)
+/// consumes `inputs` and atomically produces all `outputs`. If inputs are insufficient
+/// the machine will be stopped and a `MachineStoppedEvent` emitted.
+#[derive(Debug, Clone)]
+pub struct Recipe<K = String> {
+    pub inputs: std::collections::HashMap<K, i64>,
+    pub outputs: std::collections::HashMap<K, i64>,
+} 
+
+impl<K> Recipe<K>
+where
+    K: Eq + std::hash::Hash + Clone + Send + Sync + 'static,
+{
+    /// Create a recipe with arbitrary inputs and outputs.
+    pub fn new(inputs: std::collections::HashMap<K, i64>, outputs: std::collections::HashMap<K, i64>) -> Self {
+        Self { inputs, outputs }
+    }
+
+    /// Convenience constructor for a single output key and amount.
+    pub fn single(inputs: std::collections::HashMap<K, i64>, out_key: K, out_amt: i64) -> Self {
+        let mut outputs = std::collections::HashMap::new();
+        outputs.insert(out_key, out_amt);
+        Self { inputs, outputs }
+    }
+}
+
+/// Registry for recipes keyed by the product key.
+#[derive(Debug, Default, Resource)]
+pub struct RecipeRegistry<K = String> {
+    pub recipes: std::collections::HashMap<K, Recipe<K>>,
+}
+
+impl<K> RecipeRegistry<K>
+where
+    K: Eq + std::hash::Hash + Clone + Send + Sync + 'static,
+{
+    pub fn register(&mut self, product: K, recipe: Recipe<K>) { self.recipes.insert(product, recipe); }
+    pub fn get(&self, product: &K) -> Option<&Recipe<K>> { self.recipes.get(product) }
+}
+
 impl Inventory<String> {
     /// convenience methods for the common String-keyed inventory
     pub fn add_str(&mut self, key: impl Into<String>, amount: i64) {
@@ -100,6 +182,14 @@ impl Inventory<String> {
 }
 
 /// Per-entity inventory component for machines / storages. Useful for conveyors.
+///
+/// Notes:
+/// - Use `EntityInventory` when you need per-machine or per-entity buffering (for example
+///   machine chests, local storage, or conveyors). Systems will prefer writing into
+///   an entity's `EntityInventory` when present; otherwise they write to the global
+///   `Inventory` resource.
+/// - This enables local flow (conveyors, buffers) while still allowing a single global
+///   inventory to act as a fallback or aggregate store.
 #[derive(Debug, Default, Component)]
 pub struct EntityInventory<K = String> {
     pub items: std::collections::HashMap<K, i64>,
@@ -194,10 +284,76 @@ fn conveyor_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec
 }
 
 /// Attach a conveyor to a belt synchronously using the provided queries and commands.
-/// Returns an Err string if transforms or belt component not found or distance exceeds belt's max_attach_distance.
+///
+/// Behavior:
+/// - Validates `Transform` presence for both belt and conveyor and checks distance using
+///   the belt's `max_attach_distance` (falls back to `AutomationConfig::default_belt_attach_distance`).
+/// - Ensures a `Conveyor` component exists on the conveyor entity (inserts a default one
+///   and uses `AutomationConfig::default_conveyor_rate` when available).
+/// - Adds the conveyor to the belt's `conveyors` list if not already present.
+///
+/// Returns `Err(String)` when validation fails (missing components or distance too large).
+pub fn attach_conveyor_to_belt(
+    belt: Entity,
+    conveyor: Entity,
+    transforms: &Query<&Transform>,
+    belts_q: &mut Query<(Entity, &mut Belt)>,
+    commands: &mut Commands,
+    global_config: Option<&AutomationConfig>,
+) -> Result<(), String> {
+    // Get transforms
+    let belt_tf = transforms.get(belt).map_err(|_| "belt transform not found".to_string())?;
+    let conv_tf = transforms.get(conveyor).map_err(|_| "conveyor transform not found".to_string())?;
+
+    // Get belt component mutably
+    let (_be, mut belt_comp) = belts_q.get_mut(belt).map_err(|_| "belt component not found".to_string())?;
+
+    // Determine max attach distance: belt-specific or global default from config
+    let global_max = global_config.map(|c| c.default_belt_attach_distance).unwrap_or(2.0);
+    let max_allowed = belt_comp.max_attach_distance.max(global_max);
+
+    // Check distance
+    let dist = (belt_tf.translation - conv_tf.translation).length();
+    if dist > max_allowed {
+        return Err(format!("conveyor too far: {:.3} > {:.3}", dist, max_allowed));
+    }
+
+    // Ensure conveyor component exists on the conveyor entity
+    // Use default rate from config if not otherwise set
+    let mut conv = Conveyor::default();
+    if let Some(cfg) = global_config {
+        conv.rate = cfg.default_conveyor_rate;
+    }
+    commands.entity(conveyor).insert(conv);
+
+    // Add to belt list if not already present
+    if !belt_comp.conveyors.contains(&conveyor) {
+        belt_comp.conveyors.push(conveyor);
+    }
+
+    Ok(())
+}
 
 
 /// Generic automation genre allowing custom machine and inventory types.
+/// Configuration options for the Automation genre.
+#[derive(Debug, Clone, Resource)]
+pub struct AutomationConfig {
+    /// Default maximum distance to attach conveyors to belts (world units).
+    pub default_belt_attach_distance: f32,
+    /// Default conveyor move rate when none is specified (items per tick).
+    pub default_conveyor_rate: i64,
+}
+
+impl Default for AutomationConfig {
+    fn default() -> Self {
+        Self {
+            default_belt_attach_distance: 2.0,
+            default_conveyor_rate: 1,
+        }
+    }
+}
+
 pub struct AutomationGenre<M: MachineSpec = Machine, I: InventorySpec = Inventory> {
     _marker: std::marker::PhantomData<(M, I)>,
 }
@@ -211,38 +367,139 @@ impl<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>> Default fo
 impl<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>> Genre for AutomationGenre<M, I> {
     fn build(&self, app: &mut App) {
         app.init_resource::<I>();
+        // Shared automation resources (string-keyed)
+        app.insert_resource(ProductionStats::<M::Key> { totals: std::collections::HashMap::new() });
+        app.insert_resource(RecipeRegistry::<M::Key> { recipes: std::collections::HashMap::new() });
+        // Automation configuration
+        app.init_resource::<AutomationConfig>();
+
+        // Systems
         app.add_systems(Update, automation_tick_system::<M, I>);
         app.add_systems(Update, conveyor_tick_system::<M, I>);
+        // Recipe processor for this machine/inventory key type
+        app.add_systems(Update, recipe_process_system::<M, I>);
     }
 }
 
-/// Produce items proportional to machine rates and credit to the inventory.
-fn automation_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>>(
+/// Events emitted for machine lifecycle changes.
+#[derive(Debug, Clone, bevy::prelude::Event)]
+pub struct MachineStartedEvent { pub entity: Entity }
+#[derive(Debug, Clone, bevy::prelude::Event)]
+pub struct MachineStoppedEvent { pub entity: Entity }
+#[derive(Debug, Clone, bevy::prelude::Event)]
+pub struct MachineErrorEvent { pub entity: Entity, pub message: String }
+
+/// Produce items proportional to machine rates and credit to the inventory. Uses recipes when present
+/// and updates `ProductionStats`. Emits start/stop events when machines pause due to missing inputs.
+fn automation_tick_system<M, I>(
     time: Res<Time>,
     mut inv: ResMut<I>,
     mut query: Query<(Entity, &M, Option<&mut MachineState>)>,
     mut entity_inv_q: Query<&mut EntityInventory<<M as MachineSpec>::Key>>,
+    recipes: Option<Res<RecipeRegistry<<M as MachineSpec>::Key>>>,
+    mut stats: ResMut<ProductionStats<<M as MachineSpec>::Key>>,
     mut commands: Commands,
-) {
+) where
+    M: MachineSpec,
+    I: InventorySpec<Key = <M as MachineSpec>::Key>,
+    <M as MachineSpec>::Key: ToString + Eq + std::hash::Hash + Clone + Send + Sync + 'static,
+{
     let dt = time.delta_secs();
 
     for (entity, machine, maybe_state) in query.iter_mut() {
-        if let Some(mut state) = maybe_state {
-            state.0 += machine.production_rate() * dt as f32;
-            while state.0 >= 1.0 {
-                if let Ok(mut einv) = entity_inv_q.get_mut(entity) {
-                    einv.add(machine.product_key(), 1);
-                } else {
-                    inv.add(machine.product_key(), 1);
-                }
-                state.0 -= 1.0;
-            }
-        } else {
-            // Ensure a MachineState exists for this machine so subsequent ticks track progress
+        // Ensure a MachineState exists for this machine so subsequent ticks track progress
+        if maybe_state.is_none() {
             commands.entity(entity).insert(MachineState::default());
+            commands.trigger(MachineStartedEvent { entity });
+            continue;
+        }
+
+        // Now we can safely get a mutable state reference
+        let mut state = maybe_state.unwrap();
+
+        // Only advance progress if machine is running
+        if state.status == MachineStatus::Running {
+            state.progress += machine.production_rate() * dt as f32;
+        }
+
+        // Determine product key once (cloneable) and check for recipe existence
+        let prod_key = machine.product_key().clone();
+        let has_recipe = recipes.as_ref().map(|r| r.get(&prod_key).is_some()).unwrap_or(false);
+
+        while state.progress >= 1.0 {
+            // If a recipe exists, skip auto-production; let `recipe_process_system` handle conversion.
+            if has_recipe { break; }
+
+            // Produce outputs (single unit per 1.0 progress)
+            if let Ok(mut einv) = entity_inv_q.get_mut(entity) {
+                einv.add(prod_key.clone(), 1);
+            } else {
+                inv.add(prod_key.clone(), 1);
+            }
+
+            // Track stats
+            stats.add(prod_key.clone(), 1);
+
+            state.progress -= 1.0;
         }
     }
 }
+
+/// Process recipes for `Machine` entities. When a machine's accumulated progress is >= 1.0
+/// it will attempt to consume the recipe `inputs` from the inventory and, for each completed
+/// batch, add the recipe `outputs` to the inventory and `ProductionStats`. If inputs are
+/// insufficient the machine is stopped and a `MachineStoppedEvent` is emitted.
+fn recipe_process_system<M, I>(
+    mut query: Query<(Entity, &M, &mut MachineState)>,
+    inv: Option<ResMut<I>>,
+    reg: Option<ResMut<RecipeRegistry<<M as MachineSpec>::Key>>>,
+    stats: Option<ResMut<ProductionStats<<M as MachineSpec>::Key>>>,
+    mut commands: Commands,
+) where
+    M: MachineSpec,
+    I: InventorySpec<Key = <M as MachineSpec>::Key>,
+    <M as MachineSpec>::Key: Eq + std::hash::Hash + Clone + Send + Sync + 'static,
+{
+    // If key resources are not present, do nothing
+    if inv.is_none() || reg.is_none() || stats.is_none() { return; }
+
+    let mut inv = inv.unwrap();
+    let reg = reg.unwrap();
+    let mut stats = stats.unwrap();
+
+    for (entity, machine, mut state) in query.iter_mut() {
+        if state.status != MachineStatus::Running { continue; }
+        let pkey = machine.product_key().clone();
+        if let Some(recipe) = reg.get(&pkey) {
+            while state.progress >= 1.0 {
+                // Check availability
+                let mut can = true;
+                for (k, req) in recipe.inputs.iter() {
+                    if inv.get(k) < *req { can = false; break; }
+                }
+                if !can {
+                    state.status = MachineStatus::Stopped;
+                    commands.trigger(MachineStoppedEvent { entity });
+                    break;
+                }
+
+                // Consume inputs
+                for (k, req) in recipe.inputs.iter() {
+                    inv.remove(k, *req);
+                }
+
+                // Produce outputs and update stats (global inventory)
+                for (out_k, out_amt) in recipe.outputs.iter() {
+                    inv.add(out_k.clone(), *out_amt);
+                    stats.add(out_k.clone(), *out_amt);
+                }
+
+                state.progress -= 1.0;
+            }
+        }
+    }
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -342,6 +599,45 @@ mod tests {
     }
 
     #[test]
+    fn entity_vs_global_inventory_precedence() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
+
+        // Spawn a machine with an entity-local inventory
+        let ent = app.world_mut().spawn((Machine { id: 42, production_rate: 1000.0, product: "copper".to_string() }, EntityInventory::<String>::default(), MachineState::default())).id();
+
+        // Seed the machine state with progress so we get immediate production in tests
+        {
+            let mut em = app.world_mut().entity_mut(ent);
+            em.insert(MachineState { progress: 10.0, status: MachineStatus::Running });
+        }
+
+        // Run a few frames so production writes into the entity inventory
+        for _ in 0..5 { app.update(); }
+
+        let einv = app.world().entity(ent).get::<EntityInventory<String>>().unwrap();
+        assert!(einv.get(&"copper".to_string()) >= 1, "entity inventory should receive production first");
+
+        // Global inventory should have no copper yet
+        let ginv = app.world().get_resource::<Inventory>().unwrap();
+        assert_eq!(ginv.get_str("copper"), 0, "global inventory should not receive items when entity inventory is present");
+
+        // Remove the entity inventory and run more frames; production should now fall back to global
+        {
+            let mut em = app.world_mut().entity_mut(ent);
+            em.remove::<EntityInventory<String>>();
+            // seed progress so the machine produces immediately for the test
+            em.insert(MachineState { progress: 10.0, status: MachineStatus::Running });
+        }
+
+        for _ in 0..5 { app.update(); }
+
+        let ginv = app.world().get_resource::<Inventory>().unwrap();
+        assert!(ginv.get_str("copper") >= 1, "global inventory should receive production when entity inventory is absent");
+    }
+
+    #[test]
     fn conveyor_handles_non_string_keys() {
         // Custom machine producing i32 keys, with matching IntInventory resource
         #[derive(Component, Clone)]
@@ -391,6 +687,83 @@ mod tests {
     }
 
     #[test]
+    fn recipe_consumption_and_stats() {
+        use std::collections::HashMap;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
+
+        // register recipe: iron requires 1 ore -> produces 1 iron
+        let mut reg = app.world_mut().resource_mut::<RecipeRegistry>();
+        let mut inputs = HashMap::new(); inputs.insert("ore".to_string(), 1);
+        let mut outputs = HashMap::new(); outputs.insert("iron".to_string(), 1);
+        reg.register("iron".to_string(), Recipe::new(inputs, outputs));
+
+        // seed global inventory with 3 ore
+        let mut ginv = app.world_mut().resource_mut::<Inventory>();
+        ginv.add_str("ore", 3);
+
+        // spawn machine that produces iron rapidly
+        let ent = app.world_mut().spawn((Machine { id: 1, production_rate: 1000.0, product: "iron".to_string() }, MachineState::default())).id();
+        // Seed the MachineState so production happens immediately in tests
+        {
+            let mut em = app.world_mut().entity_mut(ent);
+            em.insert(MachineState { progress: 10.0, status: MachineStatus::Running });
+        }
+
+        // run a few frames to produce and consume
+        for _ in 0..5 { app.update(); }
+
+        let stats = app.world().get_resource::<ProductionStats>().unwrap();
+        let iron_produced = stats.get(&"iron".to_string());
+        assert!(iron_produced >= 1);
+
+        // ore should be consumed (at most 3 consumed)
+        let ginv = app.world().get_resource::<Inventory>().unwrap();
+        assert!(ginv.get_str("ore") <= 2);
+    }
+
+    #[test]
+    fn machine_stop_emits_event() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
+
+        // recipe requires 2 ore per iron
+        let mut reg = app.world_mut().resource_mut::<RecipeRegistry>();
+        let mut inputs = std::collections::HashMap::new(); inputs.insert("ore".to_string(), 2);
+        let mut outputs = std::collections::HashMap::new(); outputs.insert("iron".to_string(), 1);
+        reg.register("iron".to_string(), Recipe::new(inputs, outputs));
+
+        // seed with 1 ore only (insufficient)
+        let mut ginv = app.world_mut().resource_mut::<Inventory>();
+        ginv.add_str("ore", 1);
+
+        // spawn machine
+        let ent = app.world_mut().spawn((Machine { id: 2, production_rate: 1000.0, product: "iron".to_string() }, MachineState::default())).id();
+        // Seed the MachineState so it will attempt production immediately
+        {
+            let mut em = app.world_mut().entity_mut(ent);
+            em.insert(MachineState { progress: 10.0, status: MachineStatus::Running });
+        }
+
+        // Add a system to count stopped events into a resource
+        #[derive(Resource, Default)]
+        struct EvCnt { stopped: usize }
+
+        app.init_resource::<EvCnt>();
+        app.add_observer(move |ev: bevy::prelude::On<MachineStoppedEvent>, mut cnt: ResMut<EvCnt>| {
+            cnt.stopped += 1;
+        });
+
+        for _ in 0..20 { app.update(); }
+
+        let cnt = app.world().get_resource::<EvCnt>().unwrap();
+        assert!(cnt.stopped >= 1);
+    }
+
+    #[test]
     fn attach_conveyor_success_and_failure() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -417,6 +790,53 @@ mod tests {
         // After update, belt component should include the close conveyor
         let belt_comp = app.world().get::<Belt>(belt).unwrap();
         assert!(belt_comp.conveyors.contains(&conveyor_close));
+    }
+
+    #[test]
+    fn recipe_multi_output_produces_outputs() {
+        use std::collections::HashMap;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
+
+        // Register a recipe that consumes 1 ore -> produces 2 iron + 1 slag
+        let mut reg = app.world_mut().resource_mut::<RecipeRegistry>();
+        let mut inputs = HashMap::new(); inputs.insert("ore".to_string(), 1);
+        let mut outputs = HashMap::new(); outputs.insert("iron".to_string(), 2); outputs.insert("slag".to_string(), 1);
+        reg.register("smelt".to_string(), Recipe::new(inputs, outputs));
+
+        // seed global inventory with enough ore for two batches
+        let mut ginv = app.world_mut().resource_mut::<Inventory>();
+        ginv.add_str("ore", 2);
+
+        // spawn machine that produces "smelt"
+        let ent = app.world_mut().spawn((Machine { id: 10, production_rate: 1000.0, product: "smelt".to_string() }, MachineState::default())).id();
+        // Seed MachineState so production happens immediately
+        {
+            let mut em = app.world_mut().entity_mut(ent);
+            em.insert(MachineState { progress: 2.0, status: MachineStatus::Running });
+        }
+
+        for _ in 0..3 { app.update(); }
+
+        let ginv = app.world().get_resource::<Inventory>().unwrap();
+        assert!(ginv.get_str("iron") >= 2, "iron should be produced from recipe outputs");
+        assert!(ginv.get_str("slag") >= 1, "slag should be produced from recipe outputs");
+
+        // Stats should reflect produced totals
+        let stats = app.world().get_resource::<ProductionStats>().unwrap();
+        assert!(stats.get(&"iron".to_string()) >= 2);
+        assert!(stats.get(&"slag".to_string()) >= 1);
+    }
+
+    #[test]
+    fn recipe_single_constructor_works() {
+        use std::collections::HashMap;
+
+        let mut inputs = HashMap::new(); inputs.insert("ore".to_string(), 3);
+        let recipe = Recipe::single(inputs, "iron".to_string(), 1);
+        assert_eq!(recipe.outputs.get(&"iron".to_string()).copied().unwrap_or(0), 1);
     }
 }
 
