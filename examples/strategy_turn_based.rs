@@ -10,8 +10,9 @@ use bevy_genre::prelude::*;
 use bevy_genre::GenrePlugin;
 use bevy_genre::Team;
 use bevy_genre::strategy::{
-    StrategyGenre, StrategyResource, ResourceType, Territory, FogOfWar,
+    StrategyGenre, StrategyResource, Territory,
 };
+use bevy_genre::prelude::FogOfWar;
 use bevy_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent, TurnCounter};
 
 #[derive(Component)]
@@ -65,17 +66,17 @@ fn setup(mut commands: Commands) {
     // Team 1 (Player) resources
     commands.spawn((
         Team(1),
-        StrategyResource::new(ResourceType::Gold, 100).with_income(10),
+        StrategyResource::new("Gold".to_string(), 100).with_income(10),
     ));
     commands.spawn((
         Team(1),
-        StrategyResource::new(ResourceType::Food, 50).with_income(5),
+        StrategyResource::new("Food".to_string(), 50).with_income(5),
     ));
 
     // Team 2 (AI) resources
     commands.spawn((
         Team(2),
-        StrategyResource::new(ResourceType::Gold, 100).with_income(8),
+        StrategyResource::new("Gold".to_string(), 100).with_income(8),
     ));
 
     // Player units

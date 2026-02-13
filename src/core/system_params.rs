@@ -62,7 +62,9 @@ impl<'w> Idle<'w> {
 // -- Genre SystemParams added below --
 
 #[cfg(feature = "strategy")]
-use crate::strategy::{StrategyResource, FogOfWar, TileVisibility, ResourceType};
+use crate::strategy::StrategyResource;
+#[cfg(feature = "strategy")]
+use crate::core::visibility::{FogOfWar, TileVisibility};
 
 #[cfg(feature = "strategy")]
 #[derive(SystemParam)]
@@ -73,15 +75,15 @@ pub struct Strategy<'w, 's> {
 
 #[cfg(feature = "strategy")]
 impl<'w, 's> Strategy<'w, 's> {
-    /// Sum of a given resource type across the world
-    pub fn total_amount(&mut self, rtype: ResourceType) -> i64 {
+    /// Sum of a given resource id (string) across the world.
+    /// The `StrategyResource` component uses a generic identifier type but the
+    /// project default is `String`, so this helper accepts `&str`.
+    pub fn total_amount(&mut self, rtype: &str) -> i64 {
         self.resources.iter_mut().filter(|r| r.resource_type == rtype).map(|r| r.amount).sum()
     }
 
     /// Apply per-turn income for all resources (convenience wrapper around `StrategyResource::tick_income`).
-    pub fn tick_income(&mut self) {
-        for mut r in self.resources.iter_mut() { r.tick_income(); }
-    }
+    pub fn tick_income(&mut self) { for mut r in self.resources.iter_mut() { r.tick_income(); } }
 
     /// Set tile visibility for a specific tile and team.
     pub fn set_tile_visibility(&mut self, tile: Entity, team_id: u32, vis: TileVisibility) {
@@ -123,11 +125,11 @@ impl<'w, 's> Automation<'w, 's> {
     }
 
 
-    /// Attach a conveyor entity to a belt entity using this `Automation`'s internal queries.
-    /// Delegates to `crate::automation::attach_conveyor_to_belt` for the actual attachment logic.
-    /// Returns Err if belt/conveyor missing or if distance > belt.max_attach_distance.
-    pub fn attach_conveyor(&mut self, belt: Entity, conveyor: Entity) -> Result<(), String> {
-        crate::automation::attach_conveyor_to_belt(belt, conveyor, &self.transforms, &mut self.belts, &mut self.commands, self.config.as_deref())
+    /// Attach an item transfer entity to a belt entity using this `Automation`'s internal queries.
+    /// Delegates to `crate::automation::attach_item_transfer_to_belt` for the actual attachment logic.
+    /// Returns Err if belt/transfer missing or if distance > belt.max_attach_distance.
+    pub fn attach_item_transfer(&mut self, belt: Entity, transfer: Entity) -> Result<(), String> {
+        crate::automation::attach_item_transfer_to_belt(belt, transfer, &self.transforms, &mut self.belts, &mut self.commands, self.config.as_deref())
     }
 }
 
@@ -270,10 +272,10 @@ mod tests {
         app.add_plugins(GenrePlugin(crate::strategy::StrategyGenre::default()));
 
         // spawn some resources
-        app.world_mut().spawn(crate::strategy::StrategyResource { resource_type: crate::strategy::ResourceType::Gold, amount: 100, capacity: None, per_turn_income: 0 });
+        app.world_mut().spawn(crate::strategy::StrategyResource { resource_type: "Gold".to_string(), amount: 100, capacity: None, per_turn_income: 0 });
 
         app.add_systems(Update, |resources_q: Query<&crate::strategy::StrategyResource>| {
-            let total: i64 = resources_q.iter().filter(|res| res.resource_type == crate::strategy::ResourceType::Gold).map(|r| r.amount).sum();
+            let total: i64 = resources_q.iter().filter(|res| res.resource_type == "Gold").map(|r| r.amount).sum();
             assert!(total >= 100);
         });
 
@@ -304,11 +306,11 @@ mod tests {
         app.add_plugins(GenrePlugin(crate::strategy::StrategyGenre::default()));
 
         // spawn resource with income
-        app.world_mut().spawn(crate::strategy::StrategyResource { resource_type: crate::strategy::ResourceType::Gold, amount: 0, capacity: None, per_turn_income: 5 });
+        app.world_mut().spawn(crate::strategy::StrategyResource { resource_type: "Gold".to_string(), amount: 0, capacity: None, per_turn_income: 5 });
 
         app.add_systems(Update, |mut s: Strategy| {
             s.tick_income();
-            let total = s.total_amount(crate::strategy::ResourceType::Gold);
+            let total = s.total_amount("Gold");
             assert!(total >= 5);
         });
 

@@ -8,6 +8,9 @@ pub mod prelude {
     pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, SkillQueue};
     pub use bevy::prelude::*;
 
+    // Visibility API is commonly useful across genres (strategy, roguelike).
+    pub use super::visibility::{FogOfWar, TileVisibility};
+
     #[cfg(feature = "rpg")]
     pub use super::system_params::Rpg;
     #[cfg(feature = "strategy")]
@@ -29,6 +32,11 @@ pub mod prelude {
 }
 
 pub mod system_params;
+
+// Fog-of-war / visibility utilities moved into their own module so multiple
+// genres can reuse them (strategy, roguelike, etc.).
+pub mod visibility;
+
 
 #[cfg(feature = "rpg")]
 pub use system_params::Rpg;

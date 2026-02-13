@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 use bevy_genre::GenrePlugin;
 use bevy_genre::Team;
-use bevy_genre::strategy::{StrategyGenre, StrategyResource, ResourceType};
+use bevy_genre::strategy::{StrategyGenre, StrategyResource};
 use bevy_genre::subgenre::real_time::{RealTimeGenre, Cooldown, TimeScale, GamePaused};
 
 #[derive(Component)]
@@ -37,7 +37,7 @@ struct ProductionBuilding {
 
 #[derive(Component)]
 struct ResourceNode {
-    resource_type: ResourceType,
+    resource_type: String,
     remaining: i64,
 }
 
@@ -73,11 +73,11 @@ fn setup(mut commands: Commands) {
     // Player resources
     commands.spawn((
         Team(1),
-        StrategyResource::new(ResourceType::Gold, 200).with_capacity(1000),
+        StrategyResource::new("Gold".to_string(), 200).with_capacity(1000),
     ));
     commands.spawn((
         Team(1),
-        StrategyResource::new(ResourceType::Food, 100).with_capacity(500),
+        StrategyResource::new("Food".to_string(), 100).with_capacity(500),
     ));
 
     // Starting worker
@@ -112,7 +112,7 @@ fn setup(mut commands: Commands) {
     // Resource nodes (gold mines)
     commands.spawn((
         ResourceNode {
-            resource_type: ResourceType::Gold,
+            resource_type: "Gold".to_string(),
             remaining: 500,
         },
         Transform::from_translation(Vec3::new(10.0, 0.0, 0.0)),
@@ -173,13 +173,10 @@ fn worker_gathering_system(
 
                 // Add resources to team
                 for (team, mut resource) in resources.iter_mut() {
-                    if team.0 == worker_team.0
-                        && std::mem::discriminant(&resource.resource_type)
-                            == std::mem::discriminant(&node.resource_type)
-                    {
+                    if team.0 == worker_team.0 && resource.resource_type == node.resource_type {
                         resource.amount += worker.gathering_rate as i64;
                         info!(
-                            "Worker gathered {} {:?}. Total: {}",
+                            "Worker gathered {} {}. Total: {}",
                             worker.gathering_rate, node.resource_type, resource.amount
                         );
                     }
@@ -303,10 +300,7 @@ fn player_input_system(
     if keys.just_pressed(KeyCode::KeyW) {
         let mut can_afford = false;
         for (team, mut resource) in resources.iter_mut() {
-            if team.0 == 1
-                && matches!(resource.resource_type, ResourceType::Gold)
-                && resource.amount >= 50
-            {
+            if team.0 == 1 && resource.resource_type == "Gold" && resource.amount >= 50 {
                 resource.amount -= 50;
                 can_afford = true;
             }
@@ -334,10 +328,7 @@ fn player_input_system(
     if keys.just_pressed(KeyCode::KeyS) {
         let mut can_afford = false;
         for (team, mut resource) in resources.iter_mut() {
-            if team.0 == 1
-                && matches!(resource.resource_type, ResourceType::Gold)
-                && resource.amount >= 100
-            {
+            if team.0 == 1 && resource.resource_type == "Gold" && resource.amount >= 100 {
                 resource.amount -= 100;
                 can_afford = true;
             }

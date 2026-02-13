@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use crate::core::Genre;
 
 pub mod prelude {
-    pub use super::{AutomationGenre, Machine, MachineState, Inventory, MachineSpec, InventorySpec, Belt, Conveyor, EntityInventory};
+    pub use super::{AutomationGenre, Machine, MachineState, Inventory, MachineSpec, InventorySpec, Belt, ItemTransfer, EntityInventory};
     pub use bevy::prelude::*;
 }
 
@@ -75,7 +75,7 @@ pub trait InventorySpec: Resource + Default + Send + Sync + 'static {
 /// - Systems in this crate follow the precedence: if an entity has an `EntityInventory`
 ///   attached, production and transfers prefer the entity-local inventory. When an
 ///   entity inventory is missing, items fall back to the global `Inventory` resource.
-/// - `Conveyor` transfers operate between `EntityInventory` components and deposit into
+/// - `ItemTransfer` transfers operate between `EntityInventory` components and deposit into
 ///   the global `Inventory` when destination entities do not have an `EntityInventory`.
 #[derive(Debug, Default, Resource, Component)]
 pub struct Inventory<K = String> {
@@ -218,84 +218,95 @@ where
     }
 }
 
-/// Conveyor component for explicit wiring between entity inventories.
+/// ItemTransfer component for explicit wiring between entity inventories.
 #[derive(Debug, Clone, Component)]
-pub struct Conveyor {
+pub struct ItemTransfer {
     pub next: Option<Entity>,
     /// number of items to move per tick (per-key)
     pub rate: i64,
 }
 
-impl Default for Conveyor {
+impl Default for ItemTransfer {
     fn default() -> Self { Self { next: None, rate: 1 } }
 }
 
-/// Belt component: groups multiple conveyors and enforces attachment distance.
+/// Belt component: groups multiple transfers and enforces attachment distance.
 #[derive(Debug, Clone, Component)]
 pub struct Belt {
-    /// child conveyor entities attached to this belt
-    pub conveyors: Vec<Entity>,
+    /// child transfer entities attached to this belt
+    pub transfers: Vec<Entity>,
     /// maximum allowed attachment distance (world units)
     pub max_attach_distance: f32,
 }
 
 impl Default for Belt {
-    fn default() -> Self { Self { conveyors: Vec::new(), max_attach_distance: 2.0 } }
+    fn default() -> Self { Self { transfers: Vec::new(), max_attach_distance: 2.0 } }
 }
 
-/// Conveyor system — moves items from an entity's EntityInventory<String> to the next entity's EntityInventory<String>
-/// up to `rate` items per tick, or into the global `Inventory<String>` if destination missing.
+/// ItemTransfer system — moves items from an entity's EntityInventory to the next entity's EntityInventory
+/// up to `rate` items per tick, or into the global `Inventory` if destination missing.
 use bevy::ecs::system::ParamSet;
 
-fn conveyor_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>>(
+fn item_transfer_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>>(
     mut params: ParamSet<(
-        Query<(&Conveyor, &mut EntityInventory<<M as MachineSpec>::Key>)>,
-        Query<&mut EntityInventory<<M as MachineSpec>::Key>>,
+        Query<(Entity, &ItemTransfer, &EntityInventory<<M as MachineSpec>::Key>)>,
+        Query<(Entity, &mut EntityInventory<<M as MachineSpec>::Key>)>,
     )>,
     mut global_inv: ResMut<I>,
 ) {
-    // gather all transfers first to avoid borrowing both queries mutably at once
-    let mut transfers: Vec<(Entity, <M as MachineSpec>::Key, i64)> = Vec::new();
+    // Collect all transfers: (source_entity, dest_entity, key, amount)
+    let mut transfers: Vec<(Entity, Entity, <M as MachineSpec>::Key, i64)> = Vec::new();
 
-    for (conveyor, mut einv) in params.p0().iter_mut() {
-        if let Some(next) = conveyor.next {
-            // gather keys to avoid borrowing issues
-            let keys: Vec<<M as MachineSpec>::Key> = einv.items.keys().cloned().collect();
-            for key in keys {
-                let available = einv.get(&key);
+    for (source_entity, transfer, einv) in params.p0().iter() {
+        if let Some(next) = transfer.next {
+            for (key, &available) in &einv.items {
                 if available <= 0 { continue; }
-                let to_move = (available as i64).min(conveyor.rate) as i64;
-                // remove from source
-                einv.remove(&key, to_move);
-                // queue transfer; we'll apply destination writes after finishing the source iteration
-                transfers.push((next, key.clone(), to_move));
+                let to_move = available.min(transfer.rate);
+                transfers.push((source_entity, next, key.clone(), to_move));
             }
         }
     }
 
-    // apply transfers (now only borrowing the second query)
-    for (next, key, amount) in transfers {
-        if let Ok(mut dest) = params.p1().get_mut(next) {
-            dest.add(key, amount);
+    // Apply transfers directly using the mutable EntityInventory query when present,
+    // falling back to the global inventory when destination entity lacks an EntityInventory.
+    for (source, dest, key, requested) in transfers {
+        // Remove from source (source is guaranteed to have an EntityInventory because it came
+        // from the read query), but use get_mut so we hold mutable borrow only briefly.
+        let actually_removed = if let Ok((_ent, mut src_einv)) = params.p1().get_mut(source) {
+            let taken = src_einv.remove(&key, requested);
+            drop(src_einv);
+            taken
         } else {
-            global_inv.add(key, amount);
+            // Shouldn't happen (source came from p0 which requires EntityInventory), but
+            // tolerate gracefully by skipping.
+            0
+        };
+
+        if actually_removed == 0 { continue; }
+
+        // Add to destination (entity-local) if present, otherwise to global inventory.
+        if let Ok((_ent, mut dst_einv)) = params.p1().get_mut(dest) {
+            dst_einv.add(key.clone(), actually_removed);
+            drop(dst_einv);
+        } else {
+            global_inv.add(key.clone(), actually_removed);
         }
     }
 }
 
-/// Attach a conveyor to a belt synchronously using the provided queries and commands.
+/// Attach an item transfer to a belt synchronously using the provided queries and commands.
 ///
 /// Behavior:
-/// - Validates `Transform` presence for both belt and conveyor and checks distance using
+/// - Validates `Transform` presence for both belt and transfer and checks distance using
 ///   the belt's `max_attach_distance` (falls back to `AutomationConfig::default_belt_attach_distance`).
-/// - Ensures a `Conveyor` component exists on the conveyor entity (inserts a default one
+/// - Ensures an `ItemTransfer` component exists on the transfer entity (inserts a default one
 ///   and uses `AutomationConfig::default_conveyor_rate` when available).
-/// - Adds the conveyor to the belt's `conveyors` list if not already present.
+/// - Adds the transfer to the belt's `transfers` list if not already present.
 ///
 /// Returns `Err(String)` when validation fails (missing components or distance too large).
-pub fn attach_conveyor_to_belt(
+pub fn attach_item_transfer_to_belt(
     belt: Entity,
-    conveyor: Entity,
+    transfer: Entity,
     transforms: &Query<&Transform>,
     belts_q: &mut Query<(Entity, &mut Belt)>,
     commands: &mut Commands,
@@ -303,7 +314,7 @@ pub fn attach_conveyor_to_belt(
 ) -> Result<(), String> {
     // Get transforms
     let belt_tf = transforms.get(belt).map_err(|_| "belt transform not found".to_string())?;
-    let conv_tf = transforms.get(conveyor).map_err(|_| "conveyor transform not found".to_string())?;
+    let conv_tf = transforms.get(transfer).map_err(|_| "item transfer transform not found".to_string())?;
 
     // Get belt component mutably
     let (_be, mut belt_comp) = belts_q.get_mut(belt).map_err(|_| "belt component not found".to_string())?;
@@ -315,20 +326,20 @@ pub fn attach_conveyor_to_belt(
     // Check distance
     let dist = (belt_tf.translation - conv_tf.translation).length();
     if dist > max_allowed {
-        return Err(format!("conveyor too far: {:.3} > {:.3}", dist, max_allowed));
+        return Err(format!("item transfer too far: {:.3} > {:.3}", dist, max_allowed));
     }
 
-    // Ensure conveyor component exists on the conveyor entity
+    // Ensure transfer component exists on the transfer entity
     // Use default rate from config if not otherwise set
-    let mut conv = Conveyor::default();
+    let mut conv = ItemTransfer::default();
     if let Some(cfg) = global_config {
         conv.rate = cfg.default_conveyor_rate;
     }
-    commands.entity(conveyor).insert(conv);
+    commands.entity(transfer).insert(conv);
 
     // Add to belt list if not already present
-    if !belt_comp.conveyors.contains(&conveyor) {
-        belt_comp.conveyors.push(conveyor);
+    if !belt_comp.transfers.contains(&transfer) {
+        belt_comp.transfers.push(transfer);
     }
 
     Ok(())
@@ -341,7 +352,7 @@ pub fn attach_conveyor_to_belt(
 pub struct AutomationConfig {
     /// Default maximum distance to attach conveyors to belts (world units).
     pub default_belt_attach_distance: f32,
-    /// Default conveyor move rate when none is specified (items per tick).
+    /// Default transfer move rate when none is specified (items per tick).
     pub default_conveyor_rate: i64,
 }
 
@@ -375,7 +386,7 @@ impl<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>> Genre for 
 
         // Systems
         app.add_systems(Update, automation_tick_system::<M, I>);
-        app.add_systems(Update, conveyor_tick_system::<M, I>);
+        app.add_systems(Update, item_transfer_tick_system::<M, I>);
         // Recipe processor for this machine/inventory key type
         app.add_systems(Update, recipe_process_system::<M, I>);
     }
@@ -565,37 +576,90 @@ mod tests {
     }
 
     #[test]
-    fn conveyor_moves_items() {
+    fn item_transfer_moves_items() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
 
         // spawn source and sink entities
-        let source = app.world_mut().spawn((EntityInventory::<String>::default(), Conveyor::default())).id();
+        let source = app.world_mut().spawn((EntityInventory::<String>::default(), ItemTransfer::default())).id();
         let sink = app.world_mut().spawn((EntityInventory::<String>::default(),)).id();
 
-        // wire conveyor to sink
+// wire transfer to sink with higher rate for performance test
         {
             let mut em = app.world_mut().entity_mut(source);
-            // replace/insert conveyor component with a wired one
-            em.insert(Conveyor { next: Some(sink), rate: 2 });
+            em.insert(ItemTransfer { next: Some(sink), rate: 10 });
         }
 
-        // add items to source
+        // add multiple items to source
         {
             let mut em = app.world_mut().entity_mut(source);
-            // replace inventory with one containing "iron": 5
             let mut map = std::collections::HashMap::new();
-            map.insert("iron".to_string(), 5);
+            map.insert("iron".to_string(), 50);
+            map.insert("copper".to_string(), 30);
+            map.insert("gold".to_string(), 20);
             em.insert(EntityInventory { items: map });
         }
 
-        // run an update to let conveyor move items
-        app.update();
+        // run multiple updates to test sustained performance
+        for _ in 0..5 { app.update(); }
 
-        // check sink received items (should be at least 1)
+        // check sink received items (should have moved multiple batches)
         let sink_einv = app.world().entity(sink).get::<EntityInventory<String>>().unwrap();
-        assert!(sink_einv.get(&"iron".to_string()) >= 1);
+        assert!(sink_einv.get(&"iron".to_string()) >= 40); // moved in batches
+        assert!(sink_einv.get(&"copper".to_string()) >= 20);
+        assert!(sink_einv.get(&"gold".to_string()) >= 10);
+    }
+
+    /// Micro-benchmark-style test for item transfer throughput. Marked `#[ignore]` so it
+    /// does not run in CI by default — run locally with:
+    ///
+    /// cargo test item_transfer_performance_scale --features "automation" -- --ignored
+    #[test]
+    #[ignore]
+    fn item_transfer_performance_scale() {
+        use std::time::Instant;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
+
+        // Configure scale for the local run. Kept moderate so it runs on most dev machines
+        // but can be increased by editing the constants below.
+        const CHAINS: usize = 1_000; // number of independent transfer source->sink chains
+        const TICKS: usize = 50;     // simulation ticks to run
+
+        // Spawn chains and seed source inventories with a large count
+        let mut sinks = Vec::with_capacity(CHAINS);
+        for _ in 0..CHAINS {
+            let source = app.world_mut().spawn((EntityInventory::<String>::default(), ItemTransfer::default())).id();
+            let sink = app.world_mut().spawn((EntityInventory::<String>::default(),)).id();
+
+            // wire transfer and seed source inventory
+            {
+                let mut em = app.world_mut().entity_mut(source);
+                em.insert(ItemTransfer { next: Some(sink), rate: 10 });
+                let mut map = std::collections::HashMap::new();
+                map.insert("iron".to_string(), 10_000);
+                em.insert(EntityInventory { items: map });
+            }
+
+            sinks.push(sink);
+        }
+
+        let start = Instant::now();
+        for _ in 0..TICKS { app.update(); }
+        let elapsed = start.elapsed();
+
+        // Verify some work actually happened and print a simple metric for manual inspection.
+        let mut total_moved = 0i64;
+        for sink in sinks.iter() {
+            let einv = app.world().entity(*sink).get::<EntityInventory<String>>().unwrap();
+            total_moved += einv.get(&"iron".to_string());
+        }
+
+        eprintln!("item_transfer_performance_scale: chains={} ticks={} elapsed_ms={} total_moved={}", CHAINS, TICKS, elapsed.as_millis(), total_moved);
+        assert!(total_moved > 0);
     }
 
     #[test]
@@ -638,7 +702,7 @@ mod tests {
     }
 
     #[test]
-    fn conveyor_handles_non_string_keys() {
+    fn item_transfer_handles_non_string_keys() {
         // Custom machine producing i32 keys, with matching IntInventory resource
         #[derive(Component, Clone)]
         struct CustomMachine { pub production_rate: f32, pub product: i32 }
@@ -670,13 +734,13 @@ mod tests {
         app.add_plugins(GenrePlugin(AutomationGenre::<CustomMachine, IntInventory>::default()));
 
         // spawn source/sink entities with i32 inventories
-        let source = app.world_mut().spawn((EntityInventory::<i32> { items: { let mut m = std::collections::HashMap::new(); m.insert(7, 5); m }, }, Conveyor::default())).id();
+        let source = app.world_mut().spawn((EntityInventory::<i32> { items: { let mut m = std::collections::HashMap::new(); m.insert(7, 5); m }, }, ItemTransfer::default())).id();
         let sink = app.world_mut().spawn((EntityInventory::<i32>::default(),)).id();
 
-        // wire conveyor to sink
+        // wire transfer to sink
         {
             let mut em = app.world_mut().entity_mut(source);
-            em.insert(Conveyor { next: Some(sink), rate: 3 });
+            em.insert(ItemTransfer { next: Some(sink), rate: 3 });
         }
 
         // run an update to move items
@@ -771,25 +835,25 @@ mod tests {
 
         // Spawn belt at origin (default max_attach_distance = 2.0)
         let belt = app.world_mut().spawn((Belt::default(), Transform::from_xyz(0.0, 0.0, 0.0))).id();
-        // Conveyor within attach distance
-        let conveyor_close = app.world_mut().spawn((Transform::from_xyz(1.0, 0.0, 0.0),)).id();
-        // Conveyor too far
-        let conveyor_far = app.world_mut().spawn((Transform::from_xyz(10.0, 0.0, 0.0),)).id();
+        // ItemTransfer within attach distance
+        let transfer_close = app.world_mut().spawn((Transform::from_xyz(1.0, 0.0, 0.0),)).id();
+        // ItemTransfer too far
+        let transfer_far = app.world_mut().spawn((Transform::from_xyz(10.0, 0.0, 0.0),)).id();
 
         // Attempt attachment via the Automation SystemParam in a system
         app.add_systems(Update, move |mut a: crate::core::system_params::Automation| {
             // close one should succeed
-            assert!(a.attach_conveyor(belt, conveyor_close).is_ok());
+            assert!(a.attach_item_transfer(belt, transfer_close).is_ok());
             // far one should fail
-            let res = a.attach_conveyor(belt, conveyor_far);
+            let res = a.attach_item_transfer(belt, transfer_far);
             assert!(res.is_err());
         });
 
         app.update();
 
-        // After update, belt component should include the close conveyor
+        // After update, belt component should include the close transfer
         let belt_comp = app.world().get::<Belt>(belt).unwrap();
-        assert!(belt_comp.conveyors.contains(&conveyor_close));
+        assert!(belt_comp.transfers.contains(&transfer_close));
     }
 
     #[test]

@@ -14,9 +14,9 @@ Extensibility pattern
 
 Automation design notes
 
-- `automation` provides machine components, per-entity `EntityInventory` components, a global `Inventory` fallback resource, conveyor components (`Conveyor`, `Belt`), recipe processing (`Recipe`/`RecipeRegistry`), and production tracking (`ProductionStats`).
+- `automation` provides machine components, per-entity `EntityInventory` components, a global `Inventory` fallback resource, transfer components (`ItemTransfer`, `Belt`), recipe processing (`Recipe`/`RecipeRegistry`), and production tracking (`ProductionStats`).
 - Machines prefer `EntityInventory` when present and fall back to the global `Inventory` resource; conveyors move items between `EntityInventory` components and deposit to global inventory when a destination lacks an inventory.
-- `AutomationConfig` provides global defaults (e.g., default conveyor attach distance and default conveyor rate).
+- `AutomationConfig` provides global defaults (e.g., default transfer attach distance and default conveyor rate).
 - Recipes are explicit mappings of `inputs` -> `amount` consumed per batch and `outputs` -> `amount` produced per batch; each completed batch (machine progress >= 1.0) atomically consumes inputs and produces all outputs. If inputs are missing, the machine will be stopped and a `MachineStoppedEvent` emitted.
 
 Strategy design notes

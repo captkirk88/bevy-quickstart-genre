@@ -26,13 +26,13 @@ fn main() {
 
     app.add_plugins(GenrePlugin(AutomationGenre::<CustomMachine, IntInventory>::default()));
 
-    // Spawn a belt and an entity conveyor (with per-entity i32 inventory)
+    // Spawn a belt and an entity transfer (with per-entity i32 inventory)
     let belt = app.world_mut().spawn((Belt::default(), Transform::from_xyz(0.0, 0.0, 0.0))).id();
-    let conveyor = app.world_mut().spawn((Transform::from_xyz(1.0, 0.0, 0.0), EntityInventory::<i32>::default())).id();
+    let transfer = app.world_mut().spawn((Transform::from_xyz(1.0, 0.0, 0.0), EntityInventory::<i32>::default())).id();
 
-    // Attach conveyor to belt at runtime via the Automation SystemParam
+    // Attach transfer to belt at runtime via the Automation SystemParam
     app.add_systems(Update, move |mut a: Automation| {
-        let _ = a.attach_conveyor(belt, conveyor);
+        let _ = a.attach_item_transfer(belt, transfer);
     });
 
     // Register a simple recipe for product "iron": consumes 1 "ore" -> produces 1 unit
@@ -49,11 +49,11 @@ fn main() {
     // Spawn another entity with an EntityInventory to act as a sink (string-keyed)
     let sink = app.world_mut().spawn((EntityInventory::<String>::default(), Transform::from_xyz(2.0,0.0,0.0))).id();
 
-    // Wire an additional conveyor from the belt to sink
+    // Wire an additional transfer from the belt to sink
     let conv2 = app.world_mut().spawn((Transform::from_xyz(1.0, 0.0, 0.0),)).id();
-    app.add_systems(Update, move |mut a: Automation| { let _ = a.attach_conveyor(belt, conv2); });
+    app.add_systems(Update, move |mut a: Automation| { let _ = a.attach_item_transfer(belt, conv2); });
 
-    // Run a few frames to let production and conveyor tick systems run
+    // Run a few frames to let production and transfer tick systems run
     for _ in 0..6 { app.update(); }
 
     // Inspect global IntInventory resource (should have produced values or moved some via conveyors)
@@ -61,7 +61,7 @@ fn main() {
         println!("IntInventory[7] = {}", inv.get(&7));
         println!("IntInventory[0 (ore)] = {}", inv.get(&0));
     } else {
-        println!("No IntInventory resource present (conveyor may have deposited into entity inventory)");
+        println!("No IntInventory resource present (transfer may have deposited into entity inventory)");
     }
 
     // Print production stats

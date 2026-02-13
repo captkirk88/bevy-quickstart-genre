@@ -2,96 +2,40 @@ use bevy::prelude::*;
 use crate::core::Genre;
 
 pub mod prelude {
-    pub use super::{StrategyGenre, StrategyResource, ResourceType, FogOfWar, TileVisibility, Territory};
+    pub use super::{StrategyGenre, StrategyResource, Territory};
     pub use bevy::prelude::*;
+
 }
 
-/// A resource type for strategy games (gold, wood, food, etc.).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ResourceType {
-    Gold,
-    Wood,
-    Food,
-    Stone,
-    Iron,
-    Mana,
-    Custom(u32),
-}
-
-/// A strategic resource owned by a team/faction.
+/// A strategic resource owned by a team/faction. Generic over the resource ID
+/// type (defaults to `String`).
 #[derive(Debug, Clone, Component)]
-pub struct StrategyResource {
-    pub resource_type: ResourceType,
+pub struct StrategyResource<R = String> {
+    pub resource_type: R,
     pub amount: i64,
     pub capacity: Option<i64>,
     pub per_turn_income: i64,
 }
 
-impl StrategyResource {
-    pub fn new(resource_type: ResourceType, amount: i64) -> Self {
-        Self {
-            resource_type,
-            amount,
-            capacity: None,
-            per_turn_income: 0,
-        }
+impl<R> StrategyResource<R>
+where
+    R: Clone + PartialEq + Eq + std::fmt::Debug + Send + Sync + 'static,
+{
+    pub fn new(resource_type: R, amount: i64) -> Self {
+        Self { resource_type, amount, capacity: None, per_turn_income: 0 }
     }
 
-    pub fn with_capacity(mut self, capacity: i64) -> Self {
-        self.capacity = Some(capacity);
-        self
-    }
-
-    pub fn with_income(mut self, income: i64) -> Self {
-        self.per_turn_income = income;
-        self
-    }
+    pub fn with_capacity(mut self, capacity: i64) -> Self { self.capacity = Some(capacity); self }
+    pub fn with_income(mut self, income: i64) -> Self { self.per_turn_income = income; self }
 
     /// Apply per-turn income, respecting capacity limits.
     pub fn tick_income(&mut self) {
         self.amount += self.per_turn_income;
-        if let Some(cap) = self.capacity {
-            self.amount = self.amount.min(cap);
-        }
+        if let Some(cap) = self.capacity { self.amount = self.amount.min(cap); }
     }
 }
 
-/// Fog of war visibility state for a tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Component)]
-pub enum TileVisibility {
-    /// Never seen
-    #[default]
-    Unknown,
-    /// Previously seen but not currently visible
-    Explored,
-    /// Currently visible
-    Visible,
-}
 
-/// Fog of war component for map tiles.
-#[derive(Debug, Clone, Component, Default)]
-pub struct FogOfWar {
-    /// Visibility per team (team_id -> visibility)
-    pub team_visibility: Vec<(u32, TileVisibility)>,
-}
-
-impl FogOfWar {
-    pub fn get_visibility(&self, team_id: u32) -> TileVisibility {
-        self.team_visibility
-            .iter()
-            .find(|(id, _)| *id == team_id)
-            .map(|(_, vis)| *vis)
-            .unwrap_or(TileVisibility::Unknown)
-    }
-
-    pub fn set_visibility(&mut self, team_id: u32, visibility: TileVisibility) {
-        if let Some((_, vis)) = self.team_visibility.iter_mut().find(|(id, _)| *id == team_id) {
-            *vis = visibility;
-        } else {
-            self.team_visibility.push((team_id, visibility));
-        }
-    }
-}
 
 /// Territory control marker.
 #[derive(Debug, Clone, Copy, Component)]
@@ -141,14 +85,14 @@ fn resource_income_system(query: Query<&StrategyResource>) {
 
 /// Update fog of war based on unit positions and sight ranges.
 fn update_fog_of_war_system(
-    _tiles: Query<(Entity, &mut FogOfWar)>,
+    _tiles: Query<(Entity, &mut crate::core::visibility::FogOfWar)>,
     _units: Query<(Entity, &Transform, &crate::core::Team)>,
 ) {
     // In a real implementation:
     // 1. Reset all Visible tiles to Explored for each team
     // 2. For each unit, mark tiles within sight range as Visible for that unit's team
     // 3. Update render state based on visibility
-}
+} 
 
 // --- Minimal strategy-unit systems (generic, testable) ---
 
@@ -266,6 +210,60 @@ fn strategy_combat_system(
                 commands.entity(target).despawn();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum ResKind {
+        Gold,
+        Food,
+    }
+
+    #[test]
+    fn strategy_resource_generic_enum() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+
+        // spawn a StrategyResource using a custom enum as the ID
+        app.world_mut().spawn((
+            StrategyResource::<ResKind>::new(ResKind::Gold, 10).with_income(2),
+        ));
+
+        app.add_systems(Update, |mut q: Query<&mut StrategyResource<ResKind>>| {
+            for mut r in q.iter_mut() {
+                assert_eq!(r.resource_type, ResKind::Gold);
+                r.tick_income();
+                assert_eq!(r.amount, 12);
+            }
+        });
+
+        app.update();
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct ResKey(String);
+
+    #[test]
+    fn strategy_resource_generic_newtype() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+
+        app.world_mut().spawn((
+            StrategyResource::<ResKey>::new(ResKey("mana".to_string()), 5).with_capacity(10),
+        ));
+
+        app.add_systems(Update, |q: Query<&StrategyResource<ResKey>>| {
+            for r in q.iter() {
+                assert_eq!(r.resource_type.0, "mana");
+                assert_eq!(r.capacity, Some(10));
+            }
+        });
+
+        app.update();
     }
 }
 
