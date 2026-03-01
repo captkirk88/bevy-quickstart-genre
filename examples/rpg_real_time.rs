@@ -32,13 +32,12 @@ fn main() {
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin::<RealTimeGenre>::default())
         .add_plugins(GenrePlugin::<bevy_genre::rpg::RpgGenre>::default())
-        .init_resource::<SkillQueue>()
         .add_systems(Startup, setup)
         .add_systems(Update, (
             player_input_system,
             enemy_ai_system,
             display_status_system,
-            // Process queued skills
+            // Process queued skills (entity-bound `Skills` component)
             bevy_genre::core::process_skill_queue_system,
         ))
         .run();
@@ -52,7 +51,7 @@ fn setup(mut commands: Commands) {
     info!("Press +/-: Adjust time scale");
     info!("");
 
-    // Spawn player
+    // Spawn player (include empty `Skills` component)
     let player = commands
         .spawn((
             Player,
@@ -65,6 +64,7 @@ fn setup(mut commands: Commands) {
             Experience(0),
             Level(1),
             StatusEffects::default(),
+            Skills::default(),
         ))
         .id();
 
@@ -115,7 +115,7 @@ fn player_input_system(
     mut abilities: Query<(&Ability, &mut Cooldown, &DisplayName)>,
     mut player_query: Query<&mut Mana, With<Player>>,
     mut enemy_query: Query<(Entity, &mut Health), With<Enemy>>,
-    mut skill_queue: ResMut<SkillQueue>,
+    mut player_skills: Query<&mut Skills, With<Player>>,
     player_entity: Res<PlayerEntity>,
     mut time_scale: ResMut<TimeScale>,
     mut paused: ResMut<GamePaused>,
@@ -171,21 +171,20 @@ fn player_input_system(
 
     // Ability 2: Fireball -- enqueue as a Skill handled by the SkillQueue
     if keys.just_pressed(KeyCode::Digit2) {
-        // Define Fireball skill
+            // Define Fireball skill (actor supplied by owning entity's `Skills` component)
         struct FireballSkill {
-            attacker: Entity,
             target: Entity,
         }
         impl SkillTrait for FireballSkill {
-            fn actor(&self) -> Entity { self.attacker }
             fn cost(&self) -> i32 { 10 }
             fn description(&self) -> &str { "Fireball" }
-            fn system(self) -> SkillSystem {
+            fn system(&self, actor: Entity) -> SkillSystem {
+                let target = self.target;
                 SkillSystem::new(move |mut mana_q: Query<&mut Mana>, mut health_q: Query<&mut Health>| {
-                    if let Ok(mut man) = mana_q.get_mut(self.attacker) {
+                    if let Ok(mut man) = mana_q.get_mut(actor) {
                         if man.0 >= 10 {
                             man.0 -= 10;
-                            if let Ok(mut h) = health_q.get_mut(self.target) {
+                            if let Ok(mut h) = health_q.get_mut(target) {
                                 h.0 -= 15;
                                 info!("Player casts Fireball! Enemy HP: {}", h.0);
                             }
@@ -197,8 +196,13 @@ fn player_input_system(
             }
         }
 
-        // Push to skill queue
-        skill_queue.push(FireballSkill { attacker: player_entity.0, target: enemy_entity });
+        // Push onto the player's Skills component
+        if let Ok(mut skills) = player_skills.get_mut(player_entity.0) {
+            // Enqueue a one-shot usage (won't remove the player's persistent abilities)
+            skills.push_temp(FireballSkill { target: enemy_entity });
+        } else {
+            warn!("Player entity missing `Skills` component");
+        }
         // Trigger cooldown on the ability entity (handled by ability cooldown component)
         for (ability, mut cooldown, name) in abilities.iter_mut() {
             if name.0 == "Fireball" {

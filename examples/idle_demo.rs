@@ -47,8 +47,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
         Text::new("Wallet: 0.00 | Upgrades: 0"),
         TextFont {
             // This font is loaded and will be used instead of the default font.
-            font: asset_server.load("fonts/FiraSans-Bold.ttf"),
-            font_size: 67.0,
+            font_size: 30.0,
             ..default()
         },
         TextShadow::default(),

@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::fmt::Debug;
 
 pub mod prelude {
-    pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, SkillQueue};
+    pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, Skills};
     pub use bevy::prelude::*;
 
     // Visibility API is commonly useful across genres (strategy, roguelike).
@@ -135,8 +135,11 @@ impl ActionSystem {
 /// }
 /// ```
 pub trait ActionTrait {
+    /// The entity that performs the action.
     fn actor(&self) -> Entity;
+    /// The cost of the action (e.g. action points, mana, etc.).
     fn cost(&self) -> i32;
+    /// Human-readable description of the action (for UI, logs, etc.).
     fn description(&self) -> &str;
 
     /// Get the system to run for this action.
@@ -165,6 +168,7 @@ impl<T: Genre> Plugin for GenrePlugin<T> {
 }
 
 impl ActionQueue {
+    /// Push a new action into the queue.
     pub fn push<A: ActionTrait>(&mut self, action: A) {
         let actor = action.actor();
         let cost = action.cost();
@@ -234,12 +238,23 @@ impl SkillSystem {
     {
         Self(Box::new(IntoSystem::into_system(system)))
     }
+
+    /// Run this `SkillSystem` immediately using exclusive `World` access.
+    ///
+    /// Convenience helper so callers outside this crate (integration tests, examples)
+    /// can execute the boxed system without needing access to the inner tuple field.
+    pub fn run_in_world(mut self, world: &mut World) {
+        self.0.initialize(world);
+        let _ = self.0.run((), world);
+        self.0.apply_deferred(world);
+    }
 }
 
-/// A trait for skills (similar to `ActionTrait`) that can be queued and executed.
-pub trait SkillTrait {
-    /// The entity that performs the skill.
-    fn actor(&self) -> Entity;
+/// A trait for skills (similar to `ActionTrait`) that can be stored on entities and executed.
+/// Implementations should not assume ownership of an `actor` field — the actor is the entity
+/// that owns the `Skills` component. `SkillTrait` is object-safe so it can be stored as a
+/// trait object inside the `Skills` component.
+pub trait SkillTrait: Send + Sync {
     /// The mana/cost of the skill.
     fn cost(&self) -> i32;
     /// Optional cooldown in seconds for this skill.
@@ -247,73 +262,86 @@ pub trait SkillTrait {
     /// Human-readable description of the skill.
     fn description(&self) -> &str;
 
-    /// Get the system to run for this skill.
-    fn system(self) -> SkillSystem;
+    /// Build the `SkillSystem` for this skill for `actor`.
+    ///
+    /// This takes `&self` (object-safe) and must capture any needed state by value into the
+    /// returned system closure.
+    fn system(&self, actor: Entity) -> SkillSystem;
 }
 
-/// A small queue for skills to be processed in real-time.
-#[derive(Default, Resource)]
-pub struct SkillQueue {
-    skills: VecDeque<SkillEntry>,
-}
-
+/// A component that holds a FIFO list of skills for an entity. Each skill is stored as a
+/// boxed trait object so skills are owned by the entity and executed with that entity as the
+/// actor.
 pub struct SkillEntry {
-    actor: Entity,
-    cost: i32,
-    description: String,
-    runner: Box<dyn FnMut(&mut World) + Send + Sync>,
-}
-
-impl SkillQueue {
-    pub fn push<S: SkillTrait>(&mut self, skill: S) {
-        let actor = skill.actor();
-        let cost = skill.cost();
-        let description = skill.description().to_string();
-        let SkillSystem(mut sys) = skill.system();
-        let mut initialized = false;
-
-        let runner: Box<dyn FnMut(&mut World) + Send + Sync> = Box::new(move |world: &mut World| {
-            if !initialized {
-                sys.initialize(world);
-                initialized = true;
-            }
-            let _ = sys.run((), world);
-            sys.apply_deferred(world);
-        });
-
-        self.skills.push_back(SkillEntry { actor, cost, description, runner });
-    }
-
-    pub fn pop(&mut self) -> Option<SkillEntry> {
-        self.skills.pop_front()
-    }
-
-    pub fn is_empty(&self) -> bool { self.skills.is_empty() }
-
-    pub fn len(&self) -> usize { self.skills.len() }
+    pub skill: Box<dyn SkillTrait + Send + Sync>,
+    /// persistent == true means this is an ability template attached to an actor and
+    /// should NOT be removed after being executed; persistent == false means this is
+    /// a one-shot usage (queued) and will be removed after processing.
+    pub persistent: bool,
 }
 
 impl SkillEntry {
-    pub fn actor(&self) -> Entity { self.actor }
-    pub fn cost(&self) -> i32 { self.cost }
-    pub fn description(&self) -> &str { &self.description }
-
-    pub fn run(&mut self, world: &mut World) { (self.runner)(world); }
-}
-
-/// Process one skill per frame (run as a system using exclusive world access).
-pub fn process_skill_queue_system(world: &mut World) {
-    let skill = {
-        let mut queue = world.resource_mut::<SkillQueue>();
-        queue.pop()
-    };
-
-    if let Some(mut skill_entry) = skill {
-        let actor = skill_entry.actor();
-        skill_entry.run(world);
-        debug!("Skill executed for entity {:?}", actor);
+    pub fn new<S: SkillTrait + Send + Sync + 'static>(skill: S, persistent: bool) -> Self {
+        Self { skill: Box::new(skill), persistent }
     }
 }
+
+#[derive(Component, Default)]
+pub struct Skills(pub Vec<SkillEntry>);
+
+impl Skills {
+    /// Add a persistent ability to the actor (won't be removed after execution).
+    pub fn push<S: SkillTrait + Send + Sync + 'static>(&mut self, skill: S) {
+        self.0.push(SkillEntry::new(skill, true));
+    }
+
+    /// Enqueue a one-shot skill usage for the actor (will be removed after it runs).
+    pub fn push_temp<S: SkillTrait + Send + Sync + 'static>(&mut self, skill: S) {
+        self.0.push(SkillEntry::new(skill, false));
+    }
+
+    /// Pop the next one-shot usage (FIFO among one-shot entries). Persistent entries
+    /// are skipped and not removed by this method.
+    pub fn pop_front(&mut self) -> Option<Box<dyn SkillTrait + Send + Sync>> {
+        if let Some(pos) = self.0.iter().position(|e| !e.persistent) {
+            Some(self.0.remove(pos).skill)
+        } else {
+            None
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+} 
+
+/// Process one skill per entity per frame. For each entity that has a `Skills` component
+/// pop the next skill (FIFO) and execute it using the entity as the `actor`.
+pub fn process_skill_queue_system(world: &mut World) {
+    // First pass: collect one skill (if any) from each entity into a temporary list
+    let mut to_run: Vec<(Entity, Box<dyn SkillTrait + Send + Sync>)> = Vec::new();
+    {
+        let mut query = world.query::<(Entity, &mut Skills)>();
+        for (entity, mut skills) in query.iter_mut(world) {
+            if let Some(skill_box) = skills.pop_front() {
+                to_run.push((entity, skill_box));
+            }
+        }
+    }
+
+    // Second pass: execute collected skill systems (no overlapping world borrows)
+    for (entity, skill_box) in to_run {
+        let SkillSystem(mut sys) = skill_box.system(entity);
+        sys.initialize(world);
+        let _ = sys.run((), world);
+        sys.apply_deferred(world);
+        debug!("Skill executed for entity {:?}", entity);
+    }
+} 
 
 /// Initiative value for ordering actors in initiative-based systems.
 #[derive(Debug, Clone, Copy, Component, Default)]
@@ -418,42 +446,45 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
 
-        // Create entities: caster and target
-        let caster = app.world_mut().spawn((Team(1),)).id();
+        // Create entities: caster (with Skills) and target
+        let caster = app.world_mut().spawn((Team(1), Skills::default())).id();
         #[derive(Component)] struct TestHealth(i32);
         let target = app.world_mut().spawn((TestHealth(50_i32),)).id();
 
-        // Define a simple skill struct
+        // Define a simple skill struct (does not store the actor)
         struct FireballSkill {
-            attacker: Entity,
             target: Entity,
         }
 
         impl SkillTrait for FireballSkill {
-            fn actor(&self) -> Entity { self.attacker }
             fn cost(&self) -> i32 { 5 }
             fn description(&self) -> &str { "Fireball" }
-            fn system(self) -> SkillSystem {
+            fn system(&self, _actor: Entity) -> SkillSystem {
+                let target = self.target;
                 SkillSystem::new(move |mut query: Query<&mut TestHealth>| {
-                    if let Ok(mut h) = query.get_mut(self.target) {
+                    if let Ok(mut h) = query.get_mut(target) {
                         h.0 -= 10;
                     }
                 })
             }
         }
 
-        // Push the skill into the queue
-        app.init_resource::<SkillQueue>();
+        // Enqueue a one-shot usage onto the caster's Skills component
         {
-            let mut q = app.world_mut().resource_mut::<SkillQueue>();
-            q.push(FireballSkill { attacker: caster, target });
+            let mut em = app.world_mut().entity_mut(caster);
+            em.get_mut::<Skills>().unwrap().push_temp(FireballSkill { target });
         }
 
-        // Run the process system once
+        // Run the process system once (consumes one-shot usages)
         process_skill_queue_system(app.world_mut());
 
         // Verify target health decreased
         let h = app.world().get::<TestHealth>(target).unwrap();
         assert_eq!(h.0, 40);
+
+        // Ensure the one-shot usage was removed from the Skills list
+        let em = app.world().entity(caster);
+        let skills = em.get::<Skills>().unwrap();
+        assert_eq!(skills.len(), 0);
     }
 }

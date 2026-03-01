@@ -212,15 +212,15 @@ use crate::adventure::{Chapter, ChapterRequest};
 
 #[cfg(feature = "adventure")]
 #[derive(SystemParam)]
-pub struct Adventure<'w> {
-    chapter: ResMut<'w, Chapter>,
-    request: ResMut<'w, ChapterRequest>,
+pub struct Adventure<'w, ChapterType: Default + Send + Sync + 'static> {
+    chapter: ResMut<'w, Chapter<ChapterType>>,
+    request: ResMut<'w, ChapterRequest<ChapterType>>,
 }
 
 #[cfg(feature = "adventure")]
-impl<'w> Adventure<'w> {
-    pub fn current(&self) -> u32 { self.chapter.0 }
-    pub fn go_to(&mut self, n: u32) { self.request.0 = Some(n); }
+impl<'w, ChapterType: Send + Sync + Default + Clone + std::fmt::Debug + 'static> Adventure<'w, ChapterType> {
+    pub fn current(&self) -> ChapterType { self.chapter.0.clone() }
+    pub fn go_to(&mut self, n: ChapterType) { self.request.0 = Some(n); }
 }
 
 
@@ -401,15 +401,15 @@ mod tests {
     fn adventure_param_methods() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
-        app.add_plugins(GenrePlugin(crate::adventure::AdventureGenre::default()));
+        app.add_plugins(GenrePlugin(crate::adventure::AdventureGenre::<u32>::default()));
 
-        app.add_systems(Update, |mut a: Adventure| {
+        app.add_systems(Update, |mut a: Adventure<u32>| {
             a.go_to(2);
         });
 
         app.update();
 
-        let chap = app.world().get_resource::<crate::adventure::Chapter>().unwrap();
+        let chap = app.world().get_resource::<crate::adventure::Chapter<u32>>().unwrap();
         assert_eq!(chap.0, 2);
     }
 

@@ -220,7 +220,7 @@ fn gain_xp_system(mut query: Query<(&mut Experience, &mut Level)>) {
 #[cfg(test)]
 mod skill_tests {
     use super::*;
-    use crate::core::{SkillQueue, SkillTrait, SkillSystem, process_skill_queue_system};
+    use crate::core::{Skills, SkillTrait, SkillSystem, process_skill_queue_system};
     use crate::GenrePlugin;
 
     #[test]
@@ -229,25 +229,24 @@ mod skill_tests {
         app.add_plugins(MinimalPlugins);
         app.add_plugins(GenrePlugin(RpgGenre::default()));
 
-        // Spawn caster with Mana and target with Health
-        let caster = app.world_mut().spawn((Mana(50_i32),)).id();
+        // Spawn caster with Mana and an empty Skills component, plus target with Health
+        let caster = app.world_mut().spawn((Mana(50_i32), Skills::default())).id();
         let target = app.world_mut().spawn((Health(60_i32),)).id();
 
-        // Define Fireball skill
+        // Define Fireball skill (no attacker field)
         struct Fireball {
-            attacker: Entity,
             target: Entity,
         }
         impl SkillTrait for Fireball {
-            fn actor(&self) -> Entity { self.attacker }
             fn cost(&self) -> i32 { 10 }
             fn description(&self) -> &str { "Fireball" }
-            fn system(self) -> SkillSystem {
+            fn system(&self, actor: Entity) -> SkillSystem {
+                let target = self.target;
                 SkillSystem::new(move |mut mana_q: Query<&mut Mana>, mut health_q: Query<&mut Health>| {
-                    if let Ok(mut man) = mana_q.get_mut(self.attacker) {
+                    if let Ok(mut man) = mana_q.get_mut(actor) {
                         if man.0 >= 10 {
                             man.0 -= 10;
-                            if let Ok(mut h) = health_q.get_mut(self.target) {
+                            if let Ok(mut h) = health_q.get_mut(target) {
                                 h.0 -= 15;
                             }
                         }
@@ -256,9 +255,12 @@ mod skill_tests {
             }
         }
 
-        // Push into skill queue and process
-        app.init_resource::<SkillQueue>();
-        app.world_mut().resource_mut::<SkillQueue>().push(Fireball { attacker: caster, target });
+        // Enqueue a one-shot usage on caster's Skills and process it
+        {
+            let mut em = app.world_mut().entity_mut(caster);
+            em.get_mut::<Skills>().unwrap().push_temp(Fireball { target });
+        }
+
         process_skill_queue_system(app.world_mut());
 
         // Check results
