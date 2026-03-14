@@ -2,7 +2,10 @@
 
 Lightweight Bevy utilities for experimenting with game genres and subgenres.
 
-Features
+> [!NOTE}
+> This is designed for quick experimentation and prototyping, not as a comprehensive genre framework. It provides small, focused plugins and utilities that can be mixed and matched as needed.  It is mainly for my personal use but may be useful to others as well.
+
+## Features
 - core (default): Shared resources and traits
 - rpg: RPG components & systems
 - strategy: Strategy-specific utilities (units, buildings, production, movement, combat) (added)
