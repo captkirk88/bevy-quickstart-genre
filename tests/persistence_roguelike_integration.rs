@@ -1,6 +1,8 @@
+#![cfg(feature = "persistence")]
+
 use tempfile::tempdir;
 
-#[cfg(all(feature = "persistence", feature = "roguelike"))]
+#[cfg(feature = "roguelike")]
 #[test]
 fn roguelike_persistence_init_and_roundtrip() {
     use bevy::prelude::*;

@@ -19,8 +19,6 @@ pub mod prelude {
     pub use super::system_params::Automation;
     #[cfg(feature = "mystery")]
     pub use super::system_params::Mystery;
-    #[cfg(feature = "simulation")]
-    pub use super::system_params::Simulation;
     #[cfg(feature = "roguelike")]
     pub use super::system_params::Roguelike;
     #[cfg(feature = "adventure")]
@@ -46,8 +44,6 @@ pub use system_params::Strategy;
 pub use system_params::Automation;
 #[cfg(feature = "mystery")]
 pub use system_params::Mystery;
-#[cfg(feature = "simulation")]
-pub use system_params::Simulation;
 #[cfg(feature = "roguelike")]
 pub use system_params::Roguelike;
 #[cfg(feature = "adventure")]

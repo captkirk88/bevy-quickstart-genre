@@ -129,54 +129,40 @@ impl<'w, 's> Automation<'w, 's> {
     /// Delegates to `crate::automation::attach_item_transfer_to_belt` for the actual attachment logic.
     /// Returns Err if belt/transfer missing or if distance > belt.max_attach_distance.
     pub fn attach_item_transfer(&mut self, belt: Entity, transfer: Entity) -> Result<(), String> {
-        crate::automation::attach_item_transfer_to_belt(belt, transfer, &self.transforms, &mut self.belts, &mut self.commands, self.config.as_deref())
+        crate::automation::attach_item_transfer_to_belt(
+            belt,
+            transfer,
+            &self.transforms,
+            &mut self.belts,
+            &mut self.commands,
+            self.config.as_deref(),
+        )
     }
 }
 
 
 #[cfg(feature = "mystery")]
-use crate::mystery::{Puzzle, Clue, ClueFoundEvent, ClueSpec};
+use crate::mystery::{Clue, MysteryState};
 
 #[cfg(feature = "mystery")]
 #[derive(SystemParam)]
 pub struct Mystery<'w, 's> {
-    puzzle: ResMut<'w, Puzzle>,
+    state: ResMut<'w, MysteryState>,
     clues: Query<'w, 's, (Entity, &'static Clue)>,
-    commands: Commands<'w, 's>,
 }
 
 #[cfg(feature = "mystery")]
 impl<'w, 's> Mystery<'w, 's> {
-    /// How many clues remain according to the Puzzle resource
-    pub fn remaining(&self) -> usize { self.puzzle.remaining }
+    /// How many clues have been discovered
+    pub fn discovered_count(&self) -> usize { self.state.discovered_count() }
 
-    /// Mark a clue found by id (will insert a marked clue and emit the event)
-    pub fn mark_found_by_id(&mut self, id: &str) {
-        for (entity, clue) in self.clues.iter() {
-            if clue.id == id && !clue.found {
-                let new = clue.with_marked_found();
-                self.puzzle.remaining = self.puzzle.remaining.saturating_sub(1);
-                self.commands.entity(entity).insert(new);
-                self.commands.trigger(ClueFoundEvent { entity, clue_id: clue.id_as_string() });
-            }
-        }
+    /// Check if a clue has been discovered
+    pub fn is_discovered(&self, id: &str) -> bool { self.state.is_discovered(&id.to_string()) }
+
+    /// Get all clue entities that haven't been discovered yet
+    pub fn undiscovered_clues(&self) -> impl Iterator<Item = (Entity, &Clue)> {
+        self.clues.iter().filter(|(_, clue)| !self.state.is_discovered(&clue.id))
     }
-}
-
-
-#[cfg(feature = "simulation")]
-use crate::simulation::{ResourceFlow, FlowSpec};
-
-#[cfg(feature = "simulation")]
-#[derive(SystemParam)]
-pub struct Simulation<'w> {
-    flow: ResMut<'w, ResourceFlow>,
-}
-
-#[cfg(feature = "simulation")]
-impl<'w> Simulation<'w> {
-    pub fn amount(&self) -> f64 { self.flow.amount }
-    pub fn advance(&mut self, dt: f64) { self.flow.step(dt); }
 }
 
 
@@ -346,33 +332,14 @@ mod tests {
         app.add_plugins(MinimalPlugins);
         app.add_plugins(GenrePlugin(crate::mystery::MysteryGenre::<crate::mystery::Clue>::default()));
 
-        let ent = app.world_mut().spawn(crate::mystery::Clue { id: "c1".to_string(), found: false }).id();
-        app.world_mut().resource_mut::<crate::mystery::Puzzle>().remaining = 1;
+        app.world_mut().spawn(crate::mystery::Clue { id: "c1".to_string() });
+        app.world_mut().spawn(crate::mystery::Clue { id: "c2".to_string() });
 
-        app.add_systems(Update, |mut m: Mystery| {
-            m.mark_found_by_id("c1");
-        });
-
-        app.update();
-
-        let puzzle = app.world().get_resource::<crate::mystery::Puzzle>().unwrap();
-        assert!(puzzle.remaining == 0 || puzzle.remaining < 1);
-
-        let clue = app.world().get::<crate::mystery::Clue>(ent).unwrap();
-        assert!(clue.found);
-    }
-
-    #[cfg(feature = "simulation")]
-    #[test]
-    fn simulation_param_methods() {
-        let mut app = App::new();
-        app.add_plugins(MinimalPlugins);
-        app.add_plugins(GenrePlugin(crate::simulation::SimulationGenre::<crate::simulation::ResourceFlow>::default()));
-
-        app.add_systems(Update, |mut s: Simulation| {
-            let before = s.amount();
-            s.advance(1.0);
-            assert!(s.amount() != before);
+        app.add_systems(Update, |m: Mystery| {
+            assert_eq!(m.discovered_count(), 0, "No clues discovered yet");
+            assert!(!m.is_discovered("c1"));
+            let undiscovered = m.undiscovered_clues().count();
+            assert_eq!(undiscovered, 2, "Should have 2 undiscovered clues");
         });
 
         app.update();

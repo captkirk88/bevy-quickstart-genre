@@ -218,16 +218,21 @@ where
     }
 }
 
-/// ItemTransfer component for explicit wiring between entity inventories.
+/// ItemTransfer component describing a transfer between two entity inventories.
+///
+/// Used by `attach_item_transfer` to determine the transfer rate and optionally
+/// limit the transfer to a specific key.
 #[derive(Debug, Clone, Component)]
-pub struct ItemTransfer {
+pub struct ItemTransfer<K = String> {
     pub next: Option<Entity>,
     /// number of items to move per tick (per-key)
     pub rate: i64,
+    /// Optional key to transfer. When `None`, all keys in the source inventory are eligible.
+    pub key: Option<K>,
 }
 
-impl Default for ItemTransfer {
-    fn default() -> Self { Self { next: None, rate: 1 } }
+impl<K> Default for ItemTransfer<K> {
+    fn default() -> Self { Self { next: None, rate: 1, key: None } }
 }
 
 /// Belt component: groups multiple transfers and enforces attachment distance.
@@ -245,11 +250,10 @@ impl Default for Belt {
 
 /// ItemTransfer system — moves items from an entity's EntityInventory to the next entity's EntityInventory
 /// up to `rate` items per tick, or into the global `Inventory` if destination missing.
-use bevy::ecs::system::ParamSet;
 
 fn item_transfer_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>>(
     mut params: ParamSet<(
-        Query<(Entity, &ItemTransfer, &EntityInventory<<M as MachineSpec>::Key>)>,
+        Query<(Entity, &ItemTransfer<<M as MachineSpec>::Key>, &EntityInventory<<M as MachineSpec>::Key>)>,
         Query<(Entity, &mut EntityInventory<<M as MachineSpec>::Key>)>,
     )>,
     mut global_inv: ResMut<I>,
@@ -259,16 +263,22 @@ fn item_transfer_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as Machin
 
     for (source_entity, transfer, einv) in params.p0().iter() {
         if let Some(next) = transfer.next {
-            for (key, &available) in &einv.items {
-                if available <= 0 { continue; }
-                let to_move = available.min(transfer.rate);
-                transfers.push((source_entity, next, key.clone(), to_move));
+            if let Some(key) = &transfer.key {
+                let to_move = einv.get(key).min(transfer.rate);
+                if to_move > 0 {
+                    transfers.push((source_entity, next, key.clone(), to_move));
+                }
+            } else {
+                for (key, &available) in &einv.items {
+                    if available <= 0 { continue; }
+                    let to_move = available.min(transfer.rate);
+                    transfers.push((source_entity, next, key.clone(), to_move));
+                }
             }
         }
     }
 
-    // Apply transfers directly using the mutable EntityInventory query when present,
-    // falling back to the global inventory when destination entity lacks an EntityInventory.
+    // Apply transfers.
     for (source, dest, key, requested) in transfers {
         // Remove from source (source is guaranteed to have an EntityInventory because it came
         // from the read query), but use get_mut so we hold mutable borrow only briefly.
@@ -331,7 +341,7 @@ pub fn attach_item_transfer_to_belt(
 
     // Ensure transfer component exists on the transfer entity
     // Use default rate from config if not otherwise set
-    let mut conv = ItemTransfer::default();
+    let mut conv: ItemTransfer<String> = ItemTransfer::default();
     if let Some(cfg) = global_config {
         conv.rate = cfg.default_conveyor_rate;
     }
@@ -378,7 +388,7 @@ impl<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>> Default fo
 impl<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>> Genre for AutomationGenre<M, I> {
     fn build(&self, app: &mut App) {
         app.init_resource::<I>();
-        // Shared automation resources (string-keyed)
+        // Shared automation resources (keyed by the machine's Key type)
         app.insert_resource(ProductionStats::<M::Key> { totals: std::collections::HashMap::new() });
         app.insert_resource(RecipeRegistry::<M::Key> { recipes: std::collections::HashMap::new() });
         // Automation configuration
@@ -582,13 +592,13 @@ mod tests {
         app.add_plugins(GenrePlugin(AutomationGenre::<Machine, Inventory>::default()));
 
         // spawn source and sink entities
-        let source = app.world_mut().spawn((EntityInventory::<String>::default(), ItemTransfer::default())).id();
+        let source = app.world_mut().spawn((EntityInventory::<String>::default(), ItemTransfer::<String>::default())).id();
         let sink = app.world_mut().spawn((EntityInventory::<String>::default(),)).id();
 
-// wire transfer to sink with higher rate for performance test
+        // wire transfer to sink with higher rate for performance test
         {
             let mut em = app.world_mut().entity_mut(source);
-            em.insert(ItemTransfer { next: Some(sink), rate: 10 });
+            em.insert(ItemTransfer::<String> { next: Some(sink), rate: 10, key: None });
         }
 
         // add multiple items to source
@@ -632,13 +642,13 @@ mod tests {
         // Spawn chains and seed source inventories with a large count
         let mut sinks = Vec::with_capacity(CHAINS);
         for _ in 0..CHAINS {
-            let source = app.world_mut().spawn((EntityInventory::<String>::default(), ItemTransfer::default())).id();
+            let source = app.world_mut().spawn((EntityInventory::<String>::default(), ItemTransfer::<String>::default())).id();
             let sink = app.world_mut().spawn((EntityInventory::<String>::default(),)).id();
 
             // wire transfer and seed source inventory
             {
                 let mut em = app.world_mut().entity_mut(source);
-                em.insert(ItemTransfer { next: Some(sink), rate: 10 });
+                em.insert(ItemTransfer::<String> { next: Some(sink), rate: 10, key: None });
                 let mut map = std::collections::HashMap::new();
                 map.insert("iron".to_string(), 10_000);
                 em.insert(EntityInventory { items: map });
@@ -734,13 +744,13 @@ mod tests {
         app.add_plugins(GenrePlugin(AutomationGenre::<CustomMachine, IntInventory>::default()));
 
         // spawn source/sink entities with i32 inventories
-        let source = app.world_mut().spawn((EntityInventory::<i32> { items: { let mut m = std::collections::HashMap::new(); m.insert(7, 5); m }, }, ItemTransfer::default())).id();
+        let source = app.world_mut().spawn((EntityInventory::<i32> { items: { let mut m = std::collections::HashMap::new(); m.insert(7, 5); m }, }, ItemTransfer::<i32>::default())).id();
         let sink = app.world_mut().spawn((EntityInventory::<i32>::default(),)).id();
 
         // wire transfer to sink
         {
             let mut em = app.world_mut().entity_mut(source);
-            em.insert(ItemTransfer { next: Some(sink), rate: 3 });
+            em.insert(ItemTransfer::<String> { next: Some(sink), rate: 3, key: None });
         }
 
         // run an update to move items

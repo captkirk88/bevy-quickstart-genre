@@ -1,6 +1,8 @@
+#![cfg(feature = "persistence")]
+
 use tempfile::NamedTempFile;
 
-#[cfg(all(feature = "persistence", feature = "roguelike"))]
+#[cfg(feature = "roguelike")]
 #[test]
 fn procgen_seed_and_loot_table_roundtrip() {
     use bevy_genre::roguelike::{ProcGenSeed, LootTable, LootRarity};

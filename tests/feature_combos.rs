@@ -1,3 +1,5 @@
+#![allow(unused_imports)]
+
 use bevy::prelude::*;
 use bevy_genre::core::*;
 

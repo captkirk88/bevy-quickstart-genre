@@ -15,7 +15,7 @@ Quickstart
 
 Enable features when depending on the crate or running examples.
 
-Examples & feature mapping (run with `--features "..."`):
+## Examples & feature mapping (run with `--features "..."`):
 - `rpg_turn_based` — features: `rpg turn_based` — `cargo run --example rpg_turn_based --features "rpg turn_based"`
 - `rpg_real_time` — features: `rpg real_time`
 - `strategy_turn_based` — features: `strategy turn_based`
@@ -26,7 +26,8 @@ Examples & feature mapping (run with `--features "..."`):
 - `roguelike_real_time` — features: `roguelike real_time`
 - `idle_demo` — features: `idle` (add `persistence` to test save/load helpers)
 - `automation_demo` — features: `automation` (automation recipes, transfers, production stats)
-- `strategy_real_time` / `strategy_turn_based` — features: `strategy` (basic RTS-style production, movement, combat examples)
+- `mystery_demo` — features: `mystery` (mystery clue discovery and tracking)
+- `adventure_demo` — features: `adventure` (chapter-based progression)
 - `bevy_pkv_demo` — features: `persistence bevy_pkv` — `cargo run --example bevy_pkv_demo --features "persistence bevy_pkv"` (demonstrates `PersistencePlugin` + `init_persistent_resource::<T>()`)
 
 To build all examples locally (CI uses a similar check):

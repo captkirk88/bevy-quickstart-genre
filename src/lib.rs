@@ -36,8 +36,6 @@ pub mod roguelike;
 pub mod automation;
 #[cfg(feature = "mystery")]
 pub mod mystery;
-#[cfg(feature = "simulation")]
-pub mod simulation;
 
 // A small, intentionally minimal prelude for convenience when multiple features are enabled.
 pub mod prelude {
@@ -54,6 +52,7 @@ pub mod prelude {
     pub use crate::subgenre::idle::*;
 
     #[cfg(feature = "rpg")]
+    #[allow(ambiguous_glob_reexports)]
     pub use crate::rpg::*;
 
     #[cfg(feature = "automation")]
@@ -61,7 +60,4 @@ pub mod prelude {
 
     #[cfg(feature = "mystery")]
     pub use crate::mystery::*;
-
-    #[cfg(feature = "simulation")]
-    pub use crate::simulation::*;
 }

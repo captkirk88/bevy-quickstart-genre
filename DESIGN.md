@@ -1,29 +1,36 @@
-Design notes for bevy-genre
+# Design notes for bevy-genre
 
-Core ideas
+## Core ideas
 
 - Each genre is implemented as a small object that implements the `Genre` trait. The crate exposes `GenrePlugin<T>` so genres can be added to a Bevy `App` like any other plugin.
 - Common building blocks (components/resources/events) live in `core` and are intentionally minimal so downstream games can extend them.
 - Subgenres (e.g., `turn_based`) are independent plugins that emit events and host small resources that genres can optionally listen to. Because modules are feature-gated, genres can reference subgenre events only when the corresponding feature is enabled.
 
-Extensibility pattern
+## Extensibility pattern
 
 - To add a new genre, implement `Genre` and register your systems and resources in `build`.
 - To subscribe a genre to a subgenre (e.g., turn-based), use `#[cfg(feature = "turn_based")]` to conditionally add systems that listen for subgenre events or resources.
 - Subgenres can be written to be generic (e.g., "turn manager" or "initiative manager") and include extension points via events and resources.
 
-Automation design notes
+## Automation design notes
 
 - `automation` provides machine components, per-entity `EntityInventory` components, a global `Inventory` fallback resource, transfer components (`ItemTransfer`, `Belt`), recipe processing (`Recipe`/`RecipeRegistry`), and production tracking (`ProductionStats`).
 - Machines prefer `EntityInventory` when present and fall back to the global `Inventory` resource; conveyors move items between `EntityInventory` components and deposit to global inventory when a destination lacks an inventory.
 - `AutomationConfig` provides global defaults (e.g., default transfer attach distance and default conveyor rate).
 - Recipes are explicit mappings of `inputs` -> `amount` consumed per batch and `outputs` -> `amount` produced per batch; each completed batch (machine progress >= 1.0) atomically consumes inputs and produces all outputs. If inputs are missing, the machine will be stopped and a `MachineStoppedEvent` emitted.
 
-Strategy design notes
+## Strategy design notes
 
 - `strategy` provides lightweight unit and building components and example systems implementing unit production, movement, and combat.
 - Events like `UnitCreatedEvent`, `UnitMovedEvent`, and `UnitAttackedEvent` allow downstream systems and examples to observe and react to unit lifecycle changes.
 
+## Mystery design notes
+
+- `mystery` provides a simple clue discovery system using generic clue types (any component implementing `ClueSpec`).
+- The `MysteryState<T>` resource tracks which clues have been discovered using a `HashSet`.
+- User systems emit `ClueDiscoveredEvent<T>` events to record discoveries (e.g., when the player interacts with or finds a clue).
+- The `Discovered` marker component can be used to tag clue entities that have been found.
+- Default `Clue` uses `String` IDs, but custom clue types can use any hashable ID type via the generic `ClueSpec` trait.
 
 Example: Turn-based RPG
 
@@ -36,7 +43,7 @@ Notes:
 - Examples live in the `examples/` directory and are feature-gated; use the mapping in `README.md` to run them locally.
 - Experimental persistence helpers (JSON via `serde`) are available behind the `persistence` feature and are intentionally minimal to keep the core small and testable.
 
-Persistence design notes
+## Persistence design notes
 
 - File-based helpers: The crate provides small JSON save/load helpers for idle-related resources (`LastSeen`, `IdleCurrencyStore<String>`, `Prestige`) behind the `persistence` feature. These helpers are intentionally simple for tests and CI.
 - Platform-aware default path: `default_save_path()` uses the `directories` crate to choose a reasonable location for application data (e.g., `%APPDATA%/bevy-genre/save.json` on Windows).

@@ -11,6 +11,9 @@ use bevy::prelude::*;
 
 use crate::subgenre::idle::{LastSeen, IdleCurrencyStore, Prestige};
 
+const DEFAULT_PERSISTENCE_COMPANY: &str = "bevy-genre";
+const DEFAULT_PERSISTENCE_GAME: &str = "default";
+
 #[derive(Serialize, Deserialize)]
 struct SaveData {
     last_seen: Option<LastSeen>,
@@ -56,11 +59,25 @@ pub fn load_json_from_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
 #[derive(Resource)]
 pub struct FallbackPersistence<T>(pub PathBuf, std::marker::PhantomData<T>);
 
-/// Initialize a persistent resource using the preferred backend:
-/// - If `bevy_pkv` is enabled, uses `init_persistent_resource::<T>()` so saves are handled by bevy_pkv.
-/// - Otherwise, tries to load from a file at `<base_dir>/<key>.json` and inserts the resource. Registers
-///   a save-on-change system that will persist the resource back to disk whenever it mutates.
+/// Initialize a persistent resource using the preferred backend.
+///
+/// When `bevy_pkv` is enabled, this uses `init_persistent_resource::<T>()` so saves are handled
+/// by `bevy_pkv`. Otherwise, it falls back to a file-backed JSON store located in the default
+/// platform data directory.
+///
+/// Uses a reasonable default company/game (`bevy-genre/default`). For custom identifiers
+/// (e.g., to avoid collisions between multiple apps), use
+/// `init_fallback_persistent_resource_with_company_game`.
 pub fn init_fallback_persistent_resource<T>(app: &mut App, key: &str)
+where
+    T: Resource + Default + Serialize + DeserializeOwned + Send + Sync + 'static,
+{
+    init_fallback_persistent_resource_with_company_game::<T>(app, DEFAULT_PERSISTENCE_COMPANY, DEFAULT_PERSISTENCE_GAME, key);
+}
+
+/// Like [`init_fallback_persistent_resource`] but allows specifying the company/game identifiers
+/// used to create the platform-specific save directory.
+pub fn init_fallback_persistent_resource_with_company_game<T>(app: &mut App, _company: &str, _game: &str, _key: &str)
 where
     T: Resource + Default + Serialize + DeserializeOwned + Send + Sync + 'static,
 {
@@ -76,11 +93,11 @@ where
     #[cfg(not(feature = "bevy_pkv"))]
     {
         // Determine base directory from default_save_path (which returns a file path), get its parent
-        if let Some(mut base) = default_save_path() {
+        if let Some(mut base) = default_save_path(_company, _game) {
             // default_save_path returns a file path like .../save.json; use parent dir
             base.pop();
             let mut path = base.clone();
-            path.push(format!("{}.json", key));
+            path.push(format!("{}.json", _key));
 
             // Try to load existing value
             if let Ok(value) = load_json_from_file::<T>(&path) {
@@ -138,11 +155,12 @@ where
 
 /// Returns a platform-appropriate default save path for the application.
 /// Creates the parent directory if it does not exist. Returns `None` if the OS does not provide a suitable base dir.
-pub fn default_save_path() -> Option<std::path::PathBuf> {
-    // Use `directories::BaseDirs` so we do not require application id strings and keep it simple across platforms.
-    if let Some(base) = directories::BaseDirs::new() {
-        let mut path = base.data_dir().to_path_buf();
-        path.push("bevy-genre");
+pub fn default_save_path(company: &str, game: &str) -> Option<std::path::PathBuf> {
+    // Use `sysdirs::BaseDirs` so we do not require application id strings and keep it simple across platforms.
+    if let Some(path) = sysdirs::data_dir() {
+        let mut path = path.to_path_buf();
+        path.push(company);
+        path.push(game);
         if std::fs::create_dir_all(&path).is_err() {
             return None;
         }
@@ -154,8 +172,8 @@ pub fn default_save_path() -> Option<std::path::PathBuf> {
 }
 
 /// Save into the default platform location determined by `default_save_path`.
-pub fn save_resources_to_default_location(last_seen: Option<&LastSeen>, wallet: &IdleCurrencyStore<String>, prestige: &Prestige) -> Result<()> {
-    if let Some(path) = default_save_path() {
+pub fn save_resources_to_default_location(company: &str, game: &str, last_seen: Option<&LastSeen>, wallet: &IdleCurrencyStore<String>, prestige: &Prestige) -> Result<()> {
+    if let Some(path) = default_save_path(company, game) {
         save_resources_to_file(&path, last_seen, wallet, prestige)
     } else {
         Err(Error::new(ErrorKind::Other, "Could not determine default save directory"))
@@ -163,8 +181,8 @@ pub fn save_resources_to_default_location(last_seen: Option<&LastSeen>, wallet: 
 }
 
 /// Load resources from the default platform location determined by `default_save_path`.
-pub fn load_resources_from_default_location() -> Result<(Option<LastSeen>, IdleCurrencyStore<String>, Prestige)> {
-    if let Some(path) = default_save_path() {
+pub fn load_resources_from_default_location(company: &str, game: &str) -> Result<(Option<LastSeen>, IdleCurrencyStore<String>, Prestige)> {
+    if let Some(path) = default_save_path(company, game) {
         load_resources_from_file(&path)
     } else {
         Err(Error::new(ErrorKind::Other, "Could not determine default save directory"))
@@ -183,8 +201,15 @@ impl PkvStore {
     /// Open or create the underlying JSON file and load its contents (if present).
     pub fn new(path: PathBuf) -> Result<Self> {
         let map = if path.exists() {
-            let file = File::open(&path)?;
-            serde_json::from_reader(file).map_err(|e| Error::new(ErrorKind::Other, e))?
+            // Treat an existing empty file as an empty store.
+            // This can happen with `tempfile` or when the file is created but not written yet.
+            let md = std::fs::metadata(&path)?;
+            if md.len() == 0 {
+                HashMap::new()
+            } else {
+                let file = File::open(&path)?;
+                serde_json::from_reader(file).map_err(|e| Error::new(ErrorKind::Other, e))?
+            }
         } else {
             HashMap::new()
         };
@@ -229,16 +254,16 @@ impl PkvStore {
 }
 
 /// Convenience helper: returns a suitable default location for the runtime key/value store.
-pub fn default_pkv_path() -> Option<std::path::PathBuf> {
-    default_save_path().map(|mut p| {
+pub fn default_pkv_path(company: &str, game: &str) -> Option<std::path::PathBuf> {
+    default_save_path(company, game).map(|mut p| {
         p.set_file_name("kv.json");
         p
     })
 }
 
 /// Create a `PkvStore` at the default location.
-pub fn open_default_pkv() -> Result<PkvStore> {
-    if let Some(path) = default_pkv_path() {
+pub fn open_default_pkv(company: &str, game: &str) -> Result<PkvStore> {
+    if let Some(path) = default_pkv_path(company, game) {
         PkvStore::new(path)
     } else {
         Err(Error::new(ErrorKind::Other, "Could not determine default save directory"))
@@ -253,8 +278,8 @@ pub fn open_default_pkv() -> Result<PkvStore> {
 /// `PkvStore` at the platform default location (if available).
 #[derive(Default)]
 pub struct PersistencePlugin {
-    company: Option<String>,
-    game: Option<String>,
+    company: String,
+    game: String,
 }
 
 impl PersistencePlugin {
@@ -262,7 +287,7 @@ impl PersistencePlugin {
     /// These identifiers are used only when the `bevy_pkv` feature is enabled; otherwise
     /// they are ignored and the plugin will use the file-backed store.
     pub fn new(company: impl Into<String>, game: impl Into<String>) -> Self {
-        Self { company: Some(company.into()), game: Some(game.into()) }
+        Self { company: company.into(), game: game.into() }
     }
 
     /// Create an instance that uses default identifiers (or file-backed store when `bevy_pkv` is off).
@@ -274,17 +299,21 @@ impl Plugin for PersistencePlugin {
         #[cfg(feature = "bevy_pkv")]
         {
             // When bevy_pkv is available, instantiate its store with provided identifiers or defaults.
-            let company = self.company.as_deref().unwrap_or("bevy-genre");
-            let game = self.game.as_deref().unwrap_or("persistence");
+            let company = &self.company;
+            let game = &self.game;
             let store = bevy_pkv::PkvStore::new(company, game);
             app.insert_resource(store);
         }
 
         #[cfg(not(feature = "bevy_pkv"))]
         {
-            // Fall back to the in-repo file-backed store if a default path is available.
-            if let Ok(store) = open_default_pkv() {
-                app.insert_resource(store);
+            match open_default_pkv(&self.company, &self.game) {
+                Ok(store) => {
+                    app.insert_resource(store);
+                }
+                Err(e) => {
+                    bevy::log::warn!("PersistencePlugin: Could not initialize file-backed PkvStore; persistence will be unavailable. Error: {}", e);
+                }
             }
         }
     }

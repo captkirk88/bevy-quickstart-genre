@@ -1,6 +1,7 @@
+#![cfg(feature = "persistence")]
+
 use tempfile::NamedTempFile;
 
-#[cfg(feature = "persistence")]
 #[test]
 fn pkv_store_put_get_roundtrip() {
     use bevy_genre::persistence::PkvStore;

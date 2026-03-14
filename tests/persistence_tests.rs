@@ -1,7 +1,7 @@
-use std::path::Path;
+#![cfg(feature = "persistence")]
+
 use tempfile::NamedTempFile;
 
-#[cfg(feature = "persistence")]
 #[test]
 fn save_and_load_resources_roundtrip() {
     use bevy_genre::persistence::{save_resources_to_file, load_resources_from_file};
@@ -25,11 +25,4 @@ fn save_and_load_resources_roundtrip() {
     assert_eq!(loaded_last_seen.unwrap().0, 42.0);
     assert_eq!(loaded_wallet.balance(&"gold".to_string()), 1234.5);
     assert_eq!(loaded_prestige.0, 3);
-}
-
-#[cfg(not(feature = "persistence"))]
-#[test]
-fn persistence_feature_not_enabled() {
-    // If persistence feature is not enabled, ensure tests don't run here; placeholder
-    assert!(true);
 }

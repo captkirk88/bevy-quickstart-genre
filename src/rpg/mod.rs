@@ -9,7 +9,6 @@ use crate::subgenre::turn_based::TurnStartEvent;
 
 pub mod prelude {
     pub use super::{Experience, Level, Health, Mana, StatusEffect, StatusEffects, BaseActionPoints, SkillInfo, SkillTree};
-    pub use bevy::prelude::*;
 }
 
 use std::collections::HashSet;

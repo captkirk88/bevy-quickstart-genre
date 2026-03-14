@@ -1,6 +1,7 @@
+#![cfg(feature = "persistence")]
+
 use tempfile::tempdir;
 
-#[cfg(feature = "persistence")]
 #[test]
 fn fallback_init_loads_and_saves_on_change() {
     use bevy::prelude::*;
