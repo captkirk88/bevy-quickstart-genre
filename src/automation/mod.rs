@@ -3,7 +3,6 @@ use crate::core::Genre;
 
 pub mod prelude {
     pub use super::{AutomationGenre, Machine, MachineState, Inventory, MachineSpec, InventorySpec, Belt, ItemTransfer, EntityInventory};
-    pub use bevy::prelude::*;
 }
 
 /// Trait describing a machine-like component. Implement this for your own machine types to

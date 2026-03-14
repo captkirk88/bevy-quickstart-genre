@@ -1,18 +1,23 @@
 use bevy::prelude::*;
 use crate::core::{Genre, InitiativeOrder, ActionQueue, ActionPoints, Initiative};
 
+pub mod prelude {
+    pub use super::{TurnCounter, TurnStartEvent, TurnEndEvent, ActiveTurn, TurnManager};
+}
+
 #[derive(Default, Resource)]
+/// Tracks the current turn number.
 pub struct TurnCounter {
-    current: u64,
-    previous: u64,
+    current: u32,
+    previous: u32,
 }
 
 impl TurnCounter {
-    pub fn current(&self) -> u64 {
+    pub fn current(&self) -> u32 {
         self.current
     }
 
-    pub fn previous(&self) -> u64 {
+    pub fn previous(&self) -> u32 {
         self.previous
     }
 
@@ -25,14 +30,14 @@ impl TurnCounter {
 /// Event fired when a new turn begins.
 #[derive(Debug, Clone, Event)]
 pub struct TurnStartEvent {
-    pub turn: u64,
+    pub turn: u32,
     pub entity: Entity,
 }
 
 /// Event fired when a turn ends.
 #[derive(Debug, Clone, Event)]
 pub struct TurnEndEvent {
-    pub turn: u64,
+    pub turn: u32,
     pub entity: Entity,
 }
 
@@ -44,47 +49,70 @@ pub struct ActiveTurn(pub Option<Entity>);
 #[derive(Default)]
 pub struct TurnManager;
 
+#[derive(SystemSet, Debug, Hash, PartialEq, Eq, Clone)]
+enum TurnSystems {
+    RebuildInitiative,
+    TurnStart,
+    ProcessActionQueue,
+    TurnEnd,
+}
+
 impl Genre for TurnManager {
     fn build(&self, app: &mut App) {
         app.init_resource::<TurnCounter>()
             .init_resource::<InitiativeOrder>()
             .init_resource::<ActionQueue>()
             .init_resource::<ActiveTurn>()
-            .add_systems(Update, rebuild_initiative_system)
-            .add_systems(Update, turn_start_system)
-            .add_systems(Update, process_action_queue_system)
-            .add_systems(Update, turn_end_system);
+            .add_systems(Update, rebuild_initiative_system.in_set(TurnSystems::RebuildInitiative))
+            .add_systems(Update, turn_start_system.in_set(TurnSystems::TurnStart).after(TurnSystems::RebuildInitiative))
+            .add_systems(Update, process_action_queue_system.in_set(TurnSystems::ProcessActionQueue).after(TurnSystems::TurnStart))
+            .add_systems(Update, turn_end_system.in_set(TurnSystems::TurnEnd).after(TurnSystems::ProcessActionQueue));
     }
 }
 
 fn rebuild_initiative_system(mut order: ResMut<InitiativeOrder>, query: Query<(Entity, &Initiative)>) {
-    order.rebuild(query);
+    // Only rebuild initiative order when needed (e.g., first frame or after order becomes empty).
+    // Rebuilding every frame would prevent the turn order from rotating.
+    if order.is_empty() {
+        order.rebuild(query);
+    }
 }
 
 fn turn_start_system(
     mut commands: Commands,
     mut turn_counter: ResMut<TurnCounter>,
-    order: Res<InitiativeOrder>,
+    mut order: ResMut<InitiativeOrder>,
     mut action_queue: ResMut<ActionQueue>,
     mut active_turn: ResMut<ActiveTurn>,
-    query: Query<&ActionPoints>,
+    mut ap_query: Query<&mut ActionPoints>,
+    initiative_query: Query<&Initiative>,
 ) {
+    // Remove dead/despawned entities from the front of the order so turns don't lock up.
+    while let Some(entity) = order.peek_front() {
+        if initiative_query.get(entity).is_err() {
+            order.pop_front();
+        } else {
+            break;
+        }
+    }
+
     if let Some(entity) = order.peek_front() {
         // If this entity already has an active turn, don't start again
         if active_turn.0 == Some(entity) {
             return;
         }
 
-        if let Ok(ap) = query.get(entity) {
-            if ap.0 > 0 {
-                // Start turn: advance counter, emit event, reset AP if needed
-                turn_counter.advance();
-                // Clear queue for new turn - clear internal vec
-                while action_queue.pop().is_some() {}
-                active_turn.0 = Some(entity);
-                commands.trigger(TurnStartEvent { turn: turn_counter.current, entity });
-            }
+        // Reset action points at the start of each turn so entities can act.
+        // This makes turn-based behavior consistent out of the box.
+        if let Ok(mut ap) = ap_query.get_mut(entity) {
+            ap.0 = 1;
         }
+
+        // Start turn: advance counter, emit event, reset queue
+        turn_counter.advance();
+        while action_queue.pop().is_some() {}
+        active_turn.0 = Some(entity);
+        commands.trigger(TurnStartEvent { turn: turn_counter.current, entity });
     }
 }
 

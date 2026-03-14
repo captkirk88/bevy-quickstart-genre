@@ -4,7 +4,6 @@ use std::collections::HashSet;
 
 pub mod prelude {
     pub use super::{MysteryGenre, Clue, ClueDiscoveredEvent, Discovered, ClueSpec, MysteryState};
-    pub use bevy::prelude::*;
 }
 
 /// Marker component for entities that have been discovered.

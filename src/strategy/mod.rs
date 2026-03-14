@@ -3,8 +3,6 @@ use crate::core::Genre;
 
 pub mod prelude {
     pub use super::{StrategyGenre, StrategyResource, Territory};
-    pub use bevy::prelude::*;
-
 }
 
 /// A strategic resource owned by a team/faction. Generic over the resource ID

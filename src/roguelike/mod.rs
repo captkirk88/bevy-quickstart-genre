@@ -6,7 +6,6 @@ use serde::{Serialize, Deserialize};
 
 pub mod prelude {
     pub use super::{RoguelikeGenre, Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootRarity};
-    pub use bevy::prelude::*;
 }
 
 /// Marker component for entities with permadeath (no respawn).
@@ -142,6 +141,57 @@ impl<T> LootTable<T> {
             .iter()
             .map(|e| (e.rarity.weight() as f32 * e.weight_modifier) as u32)
             .sum()
+    }
+
+    /// Pick an item by a pre-computed random roll in [0, total_weight).
+    pub fn pick<'a>(&'a self, mut roll: u32) -> Option<&'a T> {
+        let total = self.total_weight();
+        if total == 0 {
+            return None;
+        }
+        roll %= total;
+
+        for entry in &self.entries {
+            let weight = (entry.rarity.weight() as f32 * entry.weight_modifier) as u32;
+            if roll < weight {
+                return Some(&entry.item_id);
+            }
+            roll = roll.saturating_sub(weight);
+        }
+
+        self.entries.last().map(|e| &e.item_id)
+    }
+
+    /// Pick an item using a deterministic seed (LCG), useful for replayable drops.
+    pub fn pick_with_seed<'a>(&'a self, seed: u64) -> Option<&'a T> {
+        let total = self.total_weight();
+        if total == 0 {
+            return None;
+        }
+
+        let mut dice = crate::core::Dice::new(seed, total);
+        let roll = dice.roll();
+        self.pick(roll)
+    }
+
+    /// Pick multiple items using a deterministic seed.
+    pub fn pick_multiple<'a>(&'a self, seed: u64, count: usize) -> Vec<&'a T> {
+        let mut dice = crate::core::Dice::new(seed, 0);
+        let weights: Vec<u32> = self
+            .entries
+            .iter()
+            .map(|e| (e.rarity.weight() as f32 * e.weight_modifier) as u32)
+            .collect();
+
+        let mut result = Vec::with_capacity(count);
+        for _ in 0..count {
+            if let Some(idx) = dice.roll_weighted(&weights) {
+                if let Some(entry) = self.entries.get(idx) {
+                    result.push(&entry.item_id);
+                }
+            }
+        }
+        result
     }
 }
 

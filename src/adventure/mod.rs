@@ -7,6 +7,10 @@
 use bevy::prelude::*;
 use crate::core::Genre;
 
+pub mod prelude {
+    pub use super::{AdventureGenre, Chapter, ChapterRequest, ChapterStartEvent, ChapterEndEvent, in_chapter};
+}
+
 /// Current chapter value. Generic so it can be an integer or a user-defined
 /// enum. The type `C` must be `Send + Sync` so it can be used as a Bevy
 /// resource; a `Default` bound is required when we automatically initialize the

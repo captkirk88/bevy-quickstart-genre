@@ -43,12 +43,15 @@ pub mod prelude {
     pub use crate::core::prelude::*;
 
     #[cfg(feature = "turn_based")]
+    #[allow(ambiguous_glob_reexports)]
     pub use crate::subgenre::turn_based::*;
 
     #[cfg(feature = "real_time")]
+    #[allow(ambiguous_glob_reexports)]
     pub use crate::subgenre::real_time::*;
 
     #[cfg(feature = "idle")]
+    #[allow(ambiguous_glob_reexports)]
     pub use crate::subgenre::idle::*;
 
     #[cfg(feature = "rpg")]
@@ -56,8 +59,10 @@ pub mod prelude {
     pub use crate::rpg::*;
 
     #[cfg(feature = "automation")]
+    #[allow(ambiguous_glob_reexports)]
     pub use crate::automation::*;
 
     #[cfg(feature = "mystery")]
+    #[allow(ambiguous_glob_reexports)]
     pub use crate::mystery::*;
 }

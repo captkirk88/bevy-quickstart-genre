@@ -6,6 +6,12 @@
 use bevy::prelude::*;
 use crate::core::Genre;
 
+pub mod prelude {
+    pub use super::{
+        IdleGenre, IdlePassiveIncome, IdleGenerator, IdleCurrencyStore, IdleUpgrades, Prestige, PrestigeRequestEvent, PrestigeAwardedEvent, LastSeen
+    };
+}
+
 /// Component for entities that generate idle income (units per second).
 #[derive(Debug, Clone, Copy, Component)]
 pub struct IdlePassiveIncome(pub f32);

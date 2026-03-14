@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 use bevy_genre::{core::ActionQueue, prelude::*};
-use bevy_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent};
+use bevy_genre::subgenre::turn_based::{ActiveTurn, TurnManager, TurnStartEvent, TurnEndEvent};
 use bevy_genre::roguelike::{
     Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootEntry, LootRarity,
     PermadeathEvent,
@@ -18,12 +18,6 @@ struct Player;
 
 #[derive(Component)]
 struct Monster;
-
-#[derive(Component)]
-struct Health(i32);
-
-#[derive(Component)]
-struct MaxHealth(i32);
 
 #[derive(Component)]
 struct Attack(i32);
@@ -209,7 +203,9 @@ fn main() {
         .add_observer(on_turn_end)
         .add_observer(on_permadeath)
         .add_observer(on_dungeon_regenerate)
-        .add_systems(Update, (player_input_system, check_monsters_system))
+        .add_observer(monster_ai_system)
+        .add_systems(Update, player_input_system)
+        .add_systems(Update, check_monsters_system)
         .run();
 }
 
@@ -219,7 +215,8 @@ fn setup(mut commands: Commands) {
     info!("1-4: Use inventory item");
     info!(">: Descend stairs");
     info!("I: View inventory");
-    info!("S: View stats");
+    info!("T: View stats");
+    info!("E: End turn");
     info!("");
     info!("WARNING: Permadeath is enabled!");
     info!("");
@@ -313,10 +310,28 @@ struct GameEntities {
     monster: Option<Entity>,
 }
 
-fn on_turn_start(ev: On<TurnStartEvent>, query: Query<&Team>) {
+fn on_turn_start(
+    ev: On<TurnStartEvent>,
+    query: Query<&Team>,
+) {
     if let Ok(team) = query.get(ev.entity) {
         let side = if team.0 == 1 { "Player" } else { "Monster" };
         info!("--- {}'s turn {} ---", side, ev.turn);
+    }
+}
+
+fn monster_ai_system(
+    ev: On<TurnStartEvent>,
+    monster_query: Query<&Monster>,
+    entities: Res<GameEntities>,
+    mut action_queue: ResMut<ActionQueue>,
+) {
+    // Simple monster that attacks the player when it is its turn.
+    if monster_query.get(ev.entity).is_ok() {
+        action_queue.push(AttackAction {
+            attacker: ev.entity,
+            target: entities.player,
+        });
     }
 }
 
@@ -363,11 +378,17 @@ fn on_dungeon_regenerate(ev: On<DungeonRegenerateEvent>, seed: Res<ProcGenSeed>,
 fn player_input_system(
     keys: Res<ButtonInput<KeyCode>>,
     entities: Res<GameEntities>,
+    active_turn: Res<ActiveTurn>,
     mut action_queue: ResMut<ActionQueue>,
-    player_query: Query<(&Health, &MaxHealth, &Attack, &Defense, &Inventory, &DungeonLevel), With<Player>>,
+    mut player_query: Query<(&Health, &MaxHealth, &Attack, &Defense, &mut ActionPoints, &Inventory, &DungeonLevel), With<Player>>,
     commands: Commands,
 ) {
-    let Ok((health, max_health, attack, defense, inventory, level)) = player_query.single() else {
+    if active_turn.0 != Some(entities.player) {
+        // Only allow player input during the player's active turn.
+        return;
+    }
+
+    let Ok((health, max_health, attack, defense, mut ap, inventory, level)) = player_query.single_mut() else {
         return;
     };
 
@@ -449,8 +470,14 @@ fn player_input_system(
         }
     }
 
+    // End turn early
+    if keys.just_pressed(KeyCode::KeyE) {
+        ap.0 = 0;
+        info!("Turn ended.");
+    }
+
     // View stats
-    if keys.just_pressed(KeyCode::Tab) {
+    if keys.just_pressed(KeyCode::KeyT) {
         info!("=== STATS ===");
         info!("HP: {}/{}", health.0, max_health.0);
         info!("ATK: {}", attack.0);
@@ -463,8 +490,9 @@ fn check_monsters_system(
     mut commands: Commands,
     monster_query: Query<(Entity, &Health), With<Monster>>,
     mut entities: ResMut<GameEntities>,
-    player_query: Query<&Health, With<Player>>,
+    player_query: Query<(&Health, &DungeonLevel), With<Player>>,
     loot_table: Res<LootTable>,
+    seed: Res<ProcGenSeed>,
     mut player_inventory: Query<&mut Inventory, With<Player>>,
 ) {
     // Check if monster died
@@ -473,29 +501,49 @@ fn check_monsters_system(
             info!("Monster defeated!");
             commands.entity(entity).despawn();
             entities.monster = None;
-            
+
             // Drop loot
-            if let Ok(mut inventory) = player_inventory.single_mut() {
-                // Simple loot drop (in real game, use weighted random)
-                let item = Item {
-                    name: "Health Potion".into(),
-                    rarity: LootRarity::Common,
-                    effect: ItemEffect::Heal(10),
-                };
-                inventory.0.push(item);
-                info!("Loot dropped: Health Potion!");
+            if let (Ok(mut inventory), Ok((_, level))) = (player_inventory.single_mut(), player_query.single()) {
+                // Drop 1-2 items, keeping it simple but still interesting.
+                let drop_count = 1 + ((seed.0.wrapping_add(level.0 as u64) % 2) as usize);
+                let loot = loot_table.pick_multiple(seed.0.wrapping_add(level.0 as u64), drop_count);
+
+                for item_id in loot {
+                    let item = match item_id.as_str() {
+                        "health_potion" => Item {
+                            name: "Health Potion".into(),
+                            rarity: LootRarity::Common,
+                            effect: ItemEffect::Heal(10),
+                        },
+                        "attack_scroll" => Item {
+                            name: "Attack Scroll".into(),
+                            rarity: LootRarity::Uncommon,
+                            effect: ItemEffect::AttackBoost(2),
+                        },
+                        "defense_rune" => Item {
+                            name: "Defense Rune".into(),
+                            rarity: LootRarity::Uncommon,
+                            effect: ItemEffect::DefenseBoost(2),
+                        },
+                        "legendary_elixir" => Item {
+                            name: "Legendary Elixir".into(),
+                            rarity: LootRarity::Legendary,
+                            effect: ItemEffect::AttackBoost(5),
+                        },
+                        other => Item {
+                            name: other.to_string(),
+                            rarity: LootRarity::Common,
+                            effect: ItemEffect::Heal(5),
+                        },
+                    };
+
+                    inventory.0.push(item.clone());
+                    info!("Loot dropped: {}!", item.name);
+                }
             }
-            
+
             info!("Stairs revealed. Press Shift+> to descend.");
         }
     }
 
-    // Check if player died (triggers permadeath)
-    if let Ok(health) = player_query.single() {
-        if health.0 <= 0 {
-            commands.trigger(PermadeathEvent {
-                entity: entities.player,
-            });
-        }
-    }
 }

@@ -2,13 +2,7 @@ use bevy::prelude::*;
 use bevy_genre::GenrePlugin;
 
 #[allow(unused)]
-use bevy_genre::adventure::{
-    AdventureGenre,
-    ChapterRequest,
-    ChapterStartEvent,
-    ChapterEndEvent,
-    in_chapter,
-};
+use bevy_genre::adventure::prelude::*;
 
 #[allow(unused)]
 #[derive(Clone, Debug, Default)]
@@ -30,6 +24,6 @@ fn main() {
 }
 
 fn setup(mut req: ResMut<ChapterRequest<MyChapters>>) {
-    // Jump to chapter 1 on startup
-    req.0 = Some(MyChapters::Intro);
+    // Jump to the default chapter on startup
+    req.0 = Some(MyChapters::default());
 }

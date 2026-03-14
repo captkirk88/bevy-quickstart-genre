@@ -4,9 +4,11 @@ use bevy::prelude::*;
 use std::collections::VecDeque;
 use std::fmt::Debug;
 
+mod dice;
+pub use dice::Dice;
+
 pub mod prelude {
-    pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, Skills};
-    pub use bevy::prelude::*;
+    pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, Skills, dice::Dice};
 
     // Visibility API is commonly useful across genres (strategy, roguelike).
     pub use super::visibility::{FogOfWar, TileVisibility};

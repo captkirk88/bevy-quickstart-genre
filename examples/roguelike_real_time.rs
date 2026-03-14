@@ -8,6 +8,7 @@
 
 use bevy::prelude::*;
 use bevy_genre::{core::ActionQueue, prelude::*};
+use bevy_genre::rpg::{Health, MaxHealth};
 use bevy_genre::subgenre::real_time::{Cooldown, RealTimeGenre, GamePaused, TimeScale};
 use bevy_genre::roguelike::{
     Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootEntry, LootRarity,
@@ -19,12 +20,6 @@ struct Player;
 
 #[derive(Component)]
 struct Enemy;
-
-#[derive(Component)]
-struct Health(i32);
-
-#[derive(Component)]
-struct MaxHealth(i32);
 
 #[derive(Component)]
 struct Position {
@@ -257,7 +252,6 @@ fn main() {
             iframes_decay_system,
             enemy_ai_system,
             check_room_clear_system,
-            check_player_death_system,
         ))
         .run();
 }
@@ -624,17 +618,6 @@ fn on_room_clear(
         
         // Spawn new room's enemies
         spawn_room_enemies(&mut commands, level.0);
-    }
-}
-
-fn check_player_death_system(
-    mut commands: Commands,
-    player_query: Query<(Entity, &Health), With<Player>>,
-) {
-    if let Ok((entity, health)) = player_query.single() {
-        if health.0 <= 0 {
-            commands.trigger(PermadeathEvent { entity });
-        }
     }
 }
 

@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+// TODO make this more efficient using Transform components to track visibility changes and only update tiles that are affected by unit movement, etc.
+
 /// Fog of war visibility state for a tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Component)]
 pub enum TileVisibility {

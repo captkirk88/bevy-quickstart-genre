@@ -5,6 +5,10 @@
 use bevy::prelude::*;
 use crate::core::{Genre, ActionQueue};
 
+pub mod prelude {
+    pub use super::{Cooldown, TimeScale, GamePaused, ActionExecutedEvent, PauseEvent, RealTimeGenre};
+}
+
 /// Cooldown component for abilities/actions.
 #[derive(Debug, Clone, Copy, Component)]
 pub struct Cooldown {
