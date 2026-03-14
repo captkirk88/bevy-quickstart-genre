@@ -4,6 +4,7 @@
 .cargo/*[config*.toml|.md]
 # GitHub configuration files
 .github/*[config*.toml|.md]
+.github/workflows/*[_*.toml|.md|.yml]
 # Cargo lock files
 *.lock
 # Scripts
