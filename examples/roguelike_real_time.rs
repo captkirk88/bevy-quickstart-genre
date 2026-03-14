@@ -38,19 +38,23 @@ struct Velocity {
     y: f32,
 }
 
+/// Cooldown for the player's dash ability, which grants brief invincibility (i-frames).
 #[derive(Component)]
 struct DashCooldown(Cooldown);
 
+/// Cooldown for the basic melee attack.
 #[derive(Component)]
 struct AttackCooldown(Cooldown);
 
+/// Cooldown for the powerful special attack with long cooldown.
 #[derive(Component)]
 struct SpecialCooldown(Cooldown);
 
+/// Frame-based i-frames for player invincibility during dashes or after taking damage.
 #[derive(Component)]
 struct IFrames(f32);
 
-// Run progression (meta progression in action roguelikes)
+/// Run progression (meta progression in action roguelikes)
 #[derive(Resource)]
 struct RunStats {
     rooms_cleared: u32,
@@ -58,19 +62,22 @@ struct RunStats {
     gold_collected: u32,
 }
 
+/// Loot table for random boon drops after clearing rooms.
 #[derive(Component)]
 struct Gold(u32);
 
-// Boons/upgrades collected during run
+/// Boons/upgrades collected during run
 #[derive(Component)]
 struct Boons(Vec<Boon>);
 
+/// A temporary or permanent upgrade with a name and effect.
 #[derive(Clone, Debug)]
 struct Boon {
     name: String,
     effect: BoonEffect,
 }
 
+/// Different types of boon effects that can modify player stats or abilities.
 #[derive(Clone, Debug)]
 enum BoonEffect {
     AttackDamage(i32),
@@ -79,7 +86,7 @@ enum BoonEffect {
     CooldownReduction(f32),
 }
 
-// Actions
+/// Dash action that moves the player quickly in a direction.
 #[derive(Debug)]
 struct DashAction {
     entity: Entity,
@@ -87,11 +94,13 @@ struct DashAction {
 }
 
 #[derive(Debug)]
+/// Melee attack action that damages enemies in range.
 struct MeleeAttackAction {
     attacker: Entity,
 }
 
 #[derive(Debug)]
+/// Special attack action with a long cooldown.
 struct SpecialAttackAction {
     attacker: Entity,
 }
@@ -494,29 +503,38 @@ fn player_input_system(
 fn enemy_ai_system(
     time: Res<Time>,
     paused: Res<GamePaused>,
-    player_query: Query<(&Position, &IFrames), With<Player>>,
-    mut enemy_query: Query<(&mut Position, &Health), With<Enemy>>,
-    mut player_health: Query<&mut Health, With<Player>>,
+    mut queries: ParamSet<(
+        Query<(&Position, &IFrames), With<Player>>,
+        Query<(&mut Position, &Health), With<Enemy>>,
+        Query<&mut Health, With<Player>>,
+    )>,
 ) {
     if paused.0 {
         return;
     }
 
-    let Ok((player_pos, iframes)) = player_query.single() else {
-        return;
+    let (player_x, player_y, iframes_val) = {
+        let q = queries.p0();
+        let Ok((player_pos, iframes)) = q.single() else {
+            return;
+        };
+        (player_pos.x, player_pos.y, iframes.0)
     };
 
     let dt = time.delta_secs();
     let enemy_speed = 2.0;
     let attack_range = 1.2;
 
-    for (mut enemy_pos, enemy_health) in enemy_query.iter_mut() {
+    // Accumulate total damage to apply after iterating enemies (avoids simultaneous mutable borrow conflicts).
+    let mut total_damage = 0;
+
+    for (mut enemy_pos, enemy_health) in queries.p1().iter_mut() {
         if enemy_health.0 <= 0 {
             continue;
         }
 
-        let dx = player_pos.x - enemy_pos.x;
-        let dy = player_pos.y - enemy_pos.y;
+        let dx = player_x - enemy_pos.x;
+        let dy = player_y - enemy_pos.y;
         let distance = (dx * dx + dy * dy).sqrt();
         
         if distance > attack_range {
@@ -524,11 +542,15 @@ fn enemy_ai_system(
             let ny = dy / distance;
             enemy_pos.x += nx * enemy_speed * dt;
             enemy_pos.y += ny * enemy_speed * dt;
-        } else if iframes.0 <= 0.0 {
-            // Attack player
-            if let Ok(mut health) = player_health.single_mut() {
-                health.0 -= 3;
-            }
+        } else if iframes_val <= 0.0 {
+            // Queue damage to apply once after iterating all enemies
+            total_damage += 3;
+        }
+    }
+
+    if total_damage > 0 {
+        if let Ok(mut health) = queries.p2().single_mut() {
+            health.0 -= total_damage;
         }
     }
 }

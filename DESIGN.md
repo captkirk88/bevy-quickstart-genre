@@ -10,7 +10,6 @@
 
 - To add a new genre, implement `Genre` and register your systems and resources in `build`.
 - To subscribe a genre to a subgenre (e.g., turn-based), use `#[cfg(feature = "turn_based")]` to conditionally add systems that listen for subgenre events or resources.
-- Subgenres can be written to be generic (e.g., "turn manager" or "initiative manager") and include extension points via events and resources.
 
 ## Automation design notes
 

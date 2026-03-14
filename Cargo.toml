@@ -38,7 +38,7 @@ tracing = { version = "0.1", features = [
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
 # Platform-aware save directory helper (optional, enabled by `persistence` feature)
-sysdirs = { version = "0.9", optional = true }# Optional integration with `bevy_pkv` for engine-backed persistent key-value storage.
+sysdirs = { version = "0.9", optional = true } # Optional integration with `bevy_pkv` for engine-backed persistent key-value storage.
 bevy_pkv = { version = "0.15", optional = true }
 
 

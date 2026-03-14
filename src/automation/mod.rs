@@ -252,27 +252,27 @@ impl Default for Belt {
 /// up to `rate` items per tick, or into the global `Inventory` if destination missing.
 
 fn item_transfer_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as MachineSpec>::Key>>(
-    mut params: ParamSet<(
-        Query<(Entity, &ItemTransfer<<M as MachineSpec>::Key>, &EntityInventory<<M as MachineSpec>::Key>)>,
-        Query<(Entity, &mut EntityInventory<<M as MachineSpec>::Key>)>,
-    )>,
+    transfer_q: Query<(Entity, &ItemTransfer<<M as MachineSpec>::Key>)>,
+    mut inventories: Query<&mut EntityInventory<<M as MachineSpec>::Key>>,
     mut global_inv: ResMut<I>,
 ) {
     // Collect all transfers: (source_entity, dest_entity, key, amount)
     let mut transfers: Vec<(Entity, Entity, <M as MachineSpec>::Key, i64)> = Vec::new();
 
-    for (source_entity, transfer, einv) in params.p0().iter() {
+    for (source_entity, transfer) in transfer_q.iter() {
         if let Some(next) = transfer.next {
-            if let Some(key) = &transfer.key {
-                let to_move = einv.get(key).min(transfer.rate);
-                if to_move > 0 {
-                    transfers.push((source_entity, next, key.clone(), to_move));
-                }
-            } else {
-                for (key, &available) in &einv.items {
-                    if available <= 0 { continue; }
-                    let to_move = available.min(transfer.rate);
-                    transfers.push((source_entity, next, key.clone(), to_move));
+            if let Some(src_inv) = inventories.get_mut(source_entity).ok() {
+                if let Some(key) = &transfer.key {
+                    let to_move = src_inv.get(key).min(transfer.rate);
+                    if to_move > 0 {
+                        transfers.push((source_entity, next, key.clone(), to_move));
+                    }
+                } else {
+                    for (key, &available) in &src_inv.items {
+                        if available <= 0 { continue; }
+                        let to_move = available.min(transfer.rate);
+                        transfers.push((source_entity, next, key.clone(), to_move));
+                    }
                 }
             }
         }
@@ -280,24 +280,19 @@ fn item_transfer_tick_system<M: MachineSpec, I: InventorySpec<Key = <M as Machin
 
     // Apply transfers.
     for (source, dest, key, requested) in transfers {
-        // Remove from source (source is guaranteed to have an EntityInventory because it came
-        // from the read query), but use get_mut so we hold mutable borrow only briefly.
-        let actually_removed = if let Ok((_ent, mut src_einv)) = params.p1().get_mut(source) {
-            let taken = src_einv.remove(&key, requested);
-            drop(src_einv);
+        // Remove from source inventory (borrow drops quickly so we can access dest).
+        let actually_removed = if let Ok(mut src_inv) = inventories.get_mut(source) {
+            let taken = src_inv.remove(&key, requested);
             taken
         } else {
-            // Shouldn't happen (source came from p0 which requires EntityInventory), but
-            // tolerate gracefully by skipping.
             0
         };
 
         if actually_removed == 0 { continue; }
 
-        // Add to destination (entity-local) if present, otherwise to global inventory.
-        if let Ok((_ent, mut dst_einv)) = params.p1().get_mut(dest) {
-            dst_einv.add(key.clone(), actually_removed);
-            drop(dst_einv);
+        // Add to destination inventory if present, otherwise to global inventory.
+        if let Ok(mut dst_inv) = inventories.get_mut(dest) {
+            dst_inv.add(key.clone(), actually_removed);
         } else {
             global_inv.add(key.clone(), actually_removed);
         }
