@@ -7,7 +7,7 @@ fn bevy_pkv_plugin_inserts_store_and_set_get() {
 
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
-    app.add_plugins(PersistencePlugin::new("bevy-genre-test", "integration"));
+    app.add_plugins(PersistencePlugin::new("bevy-quickstart-genre-test", "integration"));
     app.update();
 
     // Ensure the PkvStore resource is present and functional

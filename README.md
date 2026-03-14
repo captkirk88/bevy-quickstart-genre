@@ -1,4 +1,4 @@
-# bevy-genre
+# bevy-quickstart-genre
 
 Lightweight Bevy utilities for experimenting with game genres and subgenres.
 

@@ -1,4 +1,4 @@
-//! bevy-genre
+//! bevy-quickstart-genre
 //!
 //! Small utility crate to provide genre-oriented building blocks for Bevy games.
 //!

@@ -11,7 +11,7 @@ use bevy::prelude::*;
 
 use crate::subgenre::idle::{LastSeen, IdleCurrencyStore, Prestige};
 
-const DEFAULT_PERSISTENCE_COMPANY: &str = "bevy-genre";
+const DEFAULT_PERSISTENCE_COMPANY: &str = "bevy-quickstart-genre";
 const DEFAULT_PERSISTENCE_GAME: &str = "default";
 
 #[derive(Serialize, Deserialize)]
@@ -65,7 +65,7 @@ pub struct FallbackPersistence<T>(pub PathBuf, std::marker::PhantomData<T>);
 /// by `bevy_pkv`. Otherwise, it falls back to a file-backed JSON store located in the default
 /// platform data directory.
 ///
-/// Uses a reasonable default company/game (`bevy-genre/default`). For custom identifiers
+/// Uses a reasonable default company/game (`bevy-quickstart-genre/default`). For custom identifiers
 /// (e.g., to avoid collisions between multiple apps), use
 /// `init_fallback_persistent_resource_with_company_game`.
 pub fn init_fallback_persistent_resource<T>(app: &mut App, key: &str)
