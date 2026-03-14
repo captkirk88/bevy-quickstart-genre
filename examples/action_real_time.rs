@@ -7,8 +7,8 @@
 
 use bevy::prelude::*;
 use bevy::ecs::system::ParamSet;
-use bevy_genre::{core::ActionQueue, prelude::*};
-use bevy_genre::subgenre::real_time::{Cooldown, RealTimeGenre, GamePaused, TimeScale};
+use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
+use bevy_quickstart_genre::subgenre::real_time::{Cooldown, RealTimeGenre, GamePaused, TimeScale};
 
 #[derive(Component)]
 struct Player;
@@ -293,7 +293,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(RealTimeGenre::default()))
-        .add_plugins(GenrePlugin(bevy_genre::action::ActionGenre::default()))
+        .add_plugins(GenrePlugin(bevy_quickstart_genre::action::ActionGenre::default()))
         .add_systems(Startup, setup)
         .add_systems(Update, (
             // Chain all systems that access player components (ComboCounter, IFrames, cooldowns)

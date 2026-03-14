@@ -6,9 +6,9 @@
 //! Run with: `cargo run --example roguelike_turn_based --features "roguelike turn_based"`
 
 use bevy::prelude::*;
-use bevy_genre::{core::ActionQueue, prelude::*};
-use bevy_genre::subgenre::turn_based::{ActiveTurn, TurnManager, TurnStartEvent, TurnEndEvent};
-use bevy_genre::roguelike::{
+use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
+use bevy_quickstart_genre::subgenre::turn_based::{ActiveTurn, TurnManager, TurnStartEvent, TurnEndEvent};
+use bevy_quickstart_genre::roguelike::{
     Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootEntry, LootRarity,
     PermadeathEvent,
 };
@@ -197,7 +197,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(TurnManager::default()))
-        .add_plugins(GenrePlugin(bevy_genre::roguelike::RoguelikeGenre::default()))
+        .add_plugins(GenrePlugin(bevy_quickstart_genre::roguelike::RoguelikeGenre::default()))
         .add_systems(Startup, setup)
         .add_observer(on_turn_start)
         .add_observer(on_turn_end)

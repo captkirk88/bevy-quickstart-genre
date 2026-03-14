@@ -3,8 +3,8 @@
 //! Run with: `cargo run --example idle_demo --features "idle"`
 
 use bevy::prelude::*;
-use bevy_genre::core::GenrePlugin;
-use bevy_genre::subgenre::idle::{
+use bevy_quickstart_genre::core::GenrePlugin;
+use bevy_quickstart_genre::subgenre::idle::{
     IdleGenerator, IdleGenre, IdlePassiveIncome, IdleUpgrades, IdleCurrencyStore, Prestige,
     PrestigeRequest,
 };

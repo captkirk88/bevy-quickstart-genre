@@ -45,7 +45,7 @@ Persistence
 
   ```rust
   app.add_plugins(MinimalPlugins)
-      .add_plugins(bevy_genre::persistence::PersistencePlugin::new("company", "game"))
+      .add_plugins(bevy_quickstart_genre::persistence::PersistencePlugin::new("company", "game"))
       .init_persistent_resource::<GameSettings>();
   ```
 
@@ -57,7 +57,7 @@ Persistence
   Example usage in a genre build:
 
   ```rust
-  use bevy_genre::persistence::init_fallback_persistent_resource;
+  use bevy_quickstart_genre::persistence::init_fallback_persistent_resource;
   init_fallback_persistent_resource::<ProcGenSeed>(app, "procgen_seed");
   init_fallback_persistent_resource::<LootTable>(app, "loot_table");
   ```

@@ -7,10 +7,10 @@
 //! Run with: `cargo run --example roguelike_real_time --features "roguelike real_time"`
 
 use bevy::prelude::*;
-use bevy_genre::{core::ActionQueue, prelude::*};
-use bevy_genre::rpg::{Health, MaxHealth};
-use bevy_genre::subgenre::real_time::{Cooldown, RealTimeGenre, GamePaused, TimeScale};
-use bevy_genre::roguelike::{
+use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
+use bevy_quickstart_genre::rpg::{Health, MaxHealth};
+use bevy_quickstart_genre::subgenre::real_time::{Cooldown, RealTimeGenre, GamePaused, TimeScale};
+use bevy_quickstart_genre::roguelike::{
     Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootEntry, LootRarity,
     PermadeathEvent,
 };
@@ -241,7 +241,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(RealTimeGenre::default()))
-        .add_plugins(GenrePlugin(bevy_genre::roguelike::RoguelikeGenre::default()))
+        .add_plugins(GenrePlugin(bevy_quickstart_genre::roguelike::RoguelikeGenre::default()))
         .add_systems(Startup, setup)
         .add_observer(on_permadeath)
         .add_observer(on_room_clear)

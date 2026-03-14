@@ -1,5 +1,5 @@
 [package]
-name = "bevy-genre"
+name = "bevy-quickstart-genre"
 version = "0.1.0"
 edition = "2024"
 authors = ["captkirk88 <github.com/captkirk88>"]
@@ -24,7 +24,7 @@ exclude = [
 ]
 
 [dependencies]
-bevy = "0.18.0"
+bevy = "0.18"
 # Set max log levels. This helps avoid unwanted low-severity log spam, which can affect performance.
 log = { version = "0.4", features = [
     "max_level_debug",

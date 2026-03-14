@@ -6,7 +6,7 @@ use tempfile::tempdir;
 fn fallback_init_loads_and_saves_on_change() {
     use bevy::prelude::*;
     use serde::{Serialize, Deserialize};
-    use bevy_genre::persistence::{init_fallback_persistent_resource_with_path, load_json_from_file};
+    use bevy_quickstart_genre::persistence::{init_fallback_persistent_resource_with_path, load_json_from_file};
 
     #[derive(Resource, Serialize, Deserialize, Default, Debug, PartialEq)]
     struct TestRes {

@@ -5,8 +5,8 @@ use tempfile::NamedTempFile;
 #[cfg(feature = "roguelike")]
 #[test]
 fn procgen_seed_and_loot_table_roundtrip() {
-    use bevy_genre::roguelike::{ProcGenSeed, LootTable, LootRarity};
-    use bevy_genre::persistence::{save_json_to_file, load_json_from_file};
+    use bevy_quickstart_genre::roguelike::{ProcGenSeed, LootTable, LootRarity};
+    use bevy_quickstart_genre::persistence::{save_json_to_file, load_json_from_file};
 
     // Seed roundtrip
     let tmp_seed = NamedTempFile::new().unwrap();

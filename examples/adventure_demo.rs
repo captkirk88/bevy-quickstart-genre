@@ -1,8 +1,8 @@
 use bevy::prelude::*;
-use bevy_genre::GenrePlugin;
+use bevy_quickstart_genre::GenrePlugin;
 
 #[allow(unused)]
-use bevy_genre::adventure::prelude::*;
+use bevy_quickstart_genre::adventure::prelude::*;
 
 #[allow(unused)]
 #[derive(Clone, Debug, Default)]

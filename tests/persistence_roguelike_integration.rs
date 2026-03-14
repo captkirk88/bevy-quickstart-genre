@@ -6,8 +6,8 @@ use tempfile::tempdir;
 #[test]
 fn roguelike_persistence_init_and_roundtrip() {
     use bevy::prelude::*;
-    use bevy_genre::roguelike::{ProcGenSeed, LootTable, LootEntry};
-    use bevy_genre::persistence::{init_fallback_persistent_resource_with_path, load_json_from_file};
+    use bevy_quickstart_genre::roguelike::{ProcGenSeed, LootTable, LootEntry};
+    use bevy_quickstart_genre::persistence::{init_fallback_persistent_resource_with_path, load_json_from_file};
 
     let tmp = tempdir().unwrap();
     let dir = tmp.path();

@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use bevy_genre::{core::ActionQueue, prelude::*};
+use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
 
 // Define components for the example
 #[derive(Component)]
@@ -79,12 +79,12 @@ fn main() {
     // Add the turn-based subgenre (if feature enabled)
     #[cfg(feature = "turn_based")]
     app.add_plugins(GenrePlugin(
-        bevy_genre::subgenre::turn_based::TurnManager::default(),
+        bevy_quickstart_genre::subgenre::turn_based::TurnManager::default(),
     ));
 
     // Add the RPG genre (if feature enabled)
     #[cfg(feature = "rpg")]
-    app.add_plugins(GenrePlugin(bevy_genre::rpg::RpgGenre::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::rpg::RpgGenre::default()));
 
     app.add_systems(Startup, setup);
     app.add_systems(Update, queue_actions);
@@ -99,9 +99,9 @@ fn setup(mut commands: Commands) {
             .spawn((
                 Player,
                 Team(1),
-                bevy_genre::rpg::Health(10),
-                bevy_genre::rpg::Experience(0),
-                bevy_genre::rpg::Level(1),
+                bevy_quickstart_genre::rpg::Health(10),
+                bevy_quickstart_genre::rpg::Experience(0),
+                bevy_quickstart_genre::rpg::Level(1),
                 Initiative(10.0),
                 ActionPoints(5),
                 Transform::from_translation(Vec3::ZERO),
@@ -112,9 +112,9 @@ fn setup(mut commands: Commands) {
             .spawn((
                 Enemy,
                 Team(2),
-                bevy_genre::rpg::Health(8),
-                bevy_genre::rpg::Experience(0),
-                bevy_genre::rpg::Level(1),
+                bevy_quickstart_genre::rpg::Health(8),
+                bevy_quickstart_genre::rpg::Experience(0),
+                bevy_quickstart_genre::rpg::Level(1),
                 Initiative(8.0),
                 ActionPoints(3),
                 Transform::from_translation(Vec3::new(5.0, 0.0, 0.0)),

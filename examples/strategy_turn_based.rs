@@ -6,14 +6,14 @@
 //! Run with: `cargo run --example strategy_turn_based --features "strategy turn_based"`
 
 use bevy::prelude::*;
-use bevy_genre::prelude::*;
-use bevy_genre::GenrePlugin;
-use bevy_genre::Team;
-use bevy_genre::strategy::{
+use bevy_quickstart_genre::prelude::*;
+use bevy_quickstart_genre::GenrePlugin;
+use bevy_quickstart_genre::Team;
+use bevy_quickstart_genre::strategy::{
     StrategyGenre, StrategyResource, Territory,
 };
-use bevy_genre::prelude::FogOfWar;
-use bevy_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent, TurnCounter};
+use bevy_quickstart_genre::prelude::FogOfWar;
+use bevy_quickstart_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent, TurnCounter};
 
 #[derive(Component)]
 struct Unit {

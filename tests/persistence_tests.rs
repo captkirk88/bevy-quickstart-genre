@@ -4,8 +4,8 @@ use tempfile::NamedTempFile;
 
 #[test]
 fn save_and_load_resources_roundtrip() {
-    use bevy_genre::persistence::{save_resources_to_file, load_resources_from_file};
-    use bevy_genre::subgenre::idle::{LastSeen, IdleCurrencyStore, Prestige};
+    use bevy_quickstart_genre::persistence::{save_resources_to_file, load_resources_from_file};
+    use bevy_quickstart_genre::subgenre::idle::{LastSeen, IdleCurrencyStore, Prestige};
 
     let tmp = NamedTempFile::new().unwrap();
     let path = tmp.path();

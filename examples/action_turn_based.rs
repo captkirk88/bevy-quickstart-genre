@@ -6,8 +6,8 @@
 //! Run with: `cargo run --example action_turn_based --features "action turn_based"`
 
 use bevy::prelude::*;
-use bevy_genre::{core::ActionQueue, prelude::*};
-use bevy_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent};
+use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
+use bevy_quickstart_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent};
 
 #[derive(Component)]
 struct Player;
@@ -190,7 +190,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(TurnManager::default()))
-        .add_plugins(GenrePlugin(bevy_genre::action::ActionGenre::default()))
+        .add_plugins(GenrePlugin(bevy_quickstart_genre::action::ActionGenre::default()))
         .add_systems(Startup, setup)
         .add_observer(on_turn_start)
         .add_observer(on_turn_end)

@@ -4,7 +4,7 @@ use tempfile::NamedTempFile;
 
 #[test]
 fn pkv_store_put_get_roundtrip() {
-    use bevy_genre::persistence::PkvStore;
+    use bevy_quickstart_genre::persistence::PkvStore;
 
     let tmp = NamedTempFile::new().unwrap();
     let path = tmp.path().to_path_buf();

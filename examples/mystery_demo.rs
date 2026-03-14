@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use bevy_genre::prelude::*;
+use bevy_quickstart_genre::prelude::*;
 
 fn main() {
     let mut app = App::new();

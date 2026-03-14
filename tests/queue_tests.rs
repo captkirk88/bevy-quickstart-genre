@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use bevy_genre::core::*;
+use bevy_quickstart_genre::core::*;
 
 #[derive(Default, Resource)]
 struct Counter(u32);

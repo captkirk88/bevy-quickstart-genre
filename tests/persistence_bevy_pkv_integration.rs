@@ -3,7 +3,7 @@
 fn bevy_pkv_plugin_inserts_store_and_set_get() {
     use bevy::prelude::*;
     use bevy_pkv::PkvStore;
-    use bevy_genre::persistence::PersistencePlugin;
+    use bevy_quickstart_genre::persistence::PersistencePlugin;
 
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);

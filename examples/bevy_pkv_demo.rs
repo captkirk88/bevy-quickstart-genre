@@ -24,7 +24,7 @@ fn main() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         // Initialize the engine-backed PKV store with an application id
-        .add_plugins(bevy_genre::persistence::PersistencePlugin::new("bevy-genre", "bevy_pkv_demo"))
+        .add_plugins(bevy_quickstart_genre::persistence::PersistencePlugin::new("bevy-genre", "bevy_pkv_demo"))
         // Register `GameSettings` as a persistent resource (loads on startup, saves on change)
         .init_persistent_resource::<GameSettings>()
         // Register systems on the main `Update` schedule.

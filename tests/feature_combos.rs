@@ -1,15 +1,15 @@
 #![allow(unused_imports)]
 
 use bevy::prelude::*;
-use bevy_genre::core::*;
+use bevy_quickstart_genre::core::*;
 
 #[cfg(all(feature = "rpg", feature = "turn_based"))]
 #[test]
 fn rpg_turn_based_integration_builds() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
-    app.add_plugins(GenrePlugin(bevy_genre::subgenre::turn_based::TurnManager::default()));
-    app.add_plugins(GenrePlugin(bevy_genre::rpg::RpgGenre::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::subgenre::turn_based::TurnManager::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::rpg::RpgGenre::default()));
     // Just ensure systems register and app updates without panic
     app.update();
 }
@@ -19,8 +19,8 @@ fn rpg_turn_based_integration_builds() {
 fn rpg_real_time_integration_builds() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
-    app.add_plugins(GenrePlugin(bevy_genre::subgenre::real_time::RealTimeGenre::default()));
-    app.add_plugins(GenrePlugin(bevy_genre::rpg::RpgGenre::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::subgenre::real_time::RealTimeGenre::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::rpg::RpgGenre::default()));
     app.update();
 }
 
@@ -29,7 +29,7 @@ fn rpg_real_time_integration_builds() {
 fn roguelike_turn_based_integration_builds() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);
-    app.add_plugins(GenrePlugin(bevy_genre::subgenre::turn_based::TurnManager::default()));
-    app.add_plugins(GenrePlugin(bevy_genre::roguelike::RoguelikeGenre::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::subgenre::turn_based::TurnManager::default()));
+    app.add_plugins(GenrePlugin(bevy_quickstart_genre::roguelike::RoguelikeGenre::default()));
     app.update();
 }

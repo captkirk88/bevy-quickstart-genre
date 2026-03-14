@@ -5,9 +5,9 @@
 //! Run with: `cargo run --example rpg_real_time --features "rpg real_time"`
 
 use bevy::prelude::*;
-use bevy_genre::prelude::*;
-use bevy_genre::rpg::{Health, MaxHealth, Mana, MaxMana, Experience, Level, StatusEffects};
-use bevy_genre::subgenre::real_time::{Cooldown, RealTimeGenre, TimeScale, GamePaused};
+use bevy_quickstart_genre::prelude::*;
+use bevy_quickstart_genre::rpg::{Health, MaxHealth, Mana, MaxMana, Experience, Level, StatusEffects};
+use bevy_quickstart_genre::subgenre::real_time::{Cooldown, RealTimeGenre, TimeScale, GamePaused};
 
 #[derive(Component)]
 struct Player;
@@ -31,14 +31,14 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin::<RealTimeGenre>::default())
-        .add_plugins(GenrePlugin::<bevy_genre::rpg::RpgGenre>::default())
+        .add_plugins(GenrePlugin::<bevy_quickstart_genre::rpg::RpgGenre>::default())
         .add_systems(Startup, setup)
         .add_systems(Update, (
             player_input_system,
             enemy_ai_system,
             display_status_system,
             // Process queued skills (entity-bound `Skills` component)
-            bevy_genre::core::process_skill_queue_system,
+            bevy_quickstart_genre::core::process_skill_queue_system,
         ))
         .run();
 }
