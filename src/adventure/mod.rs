@@ -4,11 +4,13 @@
 //! transitions. A helper `in_chapter(n)` returns a closure that is suitable for
 //! `run_if` to conditionally run systems during a particular chapter.
 
-use bevy::prelude::*;
 use crate::core::Genre;
+use bevy::prelude::*;
 
 pub mod prelude {
-    pub use super::{AdventureGenre, Chapter, ChapterRequest, ChapterStartEvent, ChapterEndEvent, in_chapter};
+    pub use super::{
+        AdventureGenre, Chapter, ChapterEndEvent, ChapterRequest, ChapterStartEvent, in_chapter,
+    };
 }
 
 /// Current chapter value. Generic so it can be an integer or a user-defined
@@ -26,7 +28,6 @@ impl<C: Send + Sync + Default> Default for Chapter<C> {
     }
 }
 
-
 /// Request to change to a chapter value.
 ///
 /// `C` is the same type used by the `Chapter` resource; it can be a user-
@@ -40,7 +41,6 @@ impl<C: Send + Sync + 'static> Default for ChapterRequest<C> {
         ChapterRequest(None)
     }
 }
-
 
 /// Emitted when a chapter starts
 #[derive(Debug, Clone, Event)]
@@ -58,14 +58,19 @@ pub struct AdventureGenre<ChapterType: Send + Sync + Default + Clone + std::fmt:
     _marker: std::marker::PhantomData<ChapterType>,
 }
 
-impl <ChapterType: Send + Sync + Default + Clone + std::fmt::Debug + 'static> Default for AdventureGenre<ChapterType> {
+impl<ChapterType: Send + Sync + Default + Clone + std::fmt::Debug + 'static> Default
+    for AdventureGenre<ChapterType>
+{
     fn default() -> Self {
-        AdventureGenre { _marker: std::marker::PhantomData }
+        AdventureGenre {
+            _marker: std::marker::PhantomData,
+        }
     }
 }
 
-
-impl<ChapterType: Send + Sync + Default + Clone + std::fmt::Debug + 'static> Genre for AdventureGenre<ChapterType> {
+impl<ChapterType: Send + Sync + Default + Clone + std::fmt::Debug + 'static> Genre
+    for AdventureGenre<ChapterType>
+{
     fn build(&self, app: &mut App) {
         app.init_resource::<Chapter<ChapterType>>()
             .init_resource::<ChapterRequest<ChapterType>>()
@@ -85,7 +90,9 @@ fn chapter_manager_system<ChapterType: Send + Sync + Clone + std::fmt::Debug + '
 ) {
     if let Some(req) = request.0.take() {
         // emit end event for previous chapter
-        commands.trigger(ChapterEndEvent { chapter: chapter.0.clone() });
+        commands.trigger(ChapterEndEvent {
+            chapter: chapter.0.clone(),
+        });
         chapter.0 = req.clone();
         commands.trigger(ChapterStartEvent { chapter: req });
         info!("Switched to chapter {:?}", chapter.0);
@@ -94,7 +101,9 @@ fn chapter_manager_system<ChapterType: Send + Sync + Clone + std::fmt::Debug + '
 
 /// Helper to create a `run_if` predicate that returns true only when the current
 /// chapter equals `n`.
-pub fn in_chapter<ChapterType: PartialEq + Clone + Send + Sync + 'static>(n: ChapterType) -> impl Fn(Res<Chapter<ChapterType>>) -> bool {
+pub fn in_chapter<ChapterType: PartialEq + Clone + Send + Sync + 'static>(
+    n: ChapterType,
+) -> impl Fn(Res<Chapter<ChapterType>>) -> bool {
     move |chapter: Res<Chapter<ChapterType>>| chapter.0 == n
 }
 
@@ -144,7 +153,9 @@ mod tests {
         );
 
         // Run a few frames; system should execute each update
-        for _ in 0..3 { app.update(); }
+        for _ in 0..3 {
+            app.update();
+        }
 
         let cnt = app.world().get_resource::<RCount>().unwrap();
         assert!(cnt.0 >= 3);

@@ -6,14 +6,14 @@
 //! Run with: `cargo run --example strategy_turn_based --features "strategy turn_based"`
 
 use bevy::prelude::*;
-use bevy_quickstart_genre::prelude::*;
 use bevy_quickstart_genre::GenrePlugin;
 use bevy_quickstart_genre::Team;
-use bevy_quickstart_genre::strategy::{
-    StrategyGenre, StrategyResource, Territory,
-};
 use bevy_quickstart_genre::prelude::FogOfWar;
-use bevy_quickstart_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent, TurnCounter};
+use bevy_quickstart_genre::prelude::*;
+use bevy_quickstart_genre::strategy::{StrategyGenre, StrategyResource, Territory};
+use bevy_quickstart_genre::subgenre::turn_based::{
+    TurnCounter, TurnEndEvent, TurnManager, TurnStartEvent,
+};
 
 #[derive(Component)]
 struct Unit {
@@ -169,7 +169,10 @@ fn on_turn_start(
     mut resources: Query<(&Team, &mut StrategyResource)>,
     units: Query<(&Team, &Unit, &GridPosition)>,
 ) {
-    info!("=== Turn {} started for entity {:?} ===", ev.turn, ev.entity);
+    info!(
+        "=== Turn {} started for entity {:?} ===",
+        ev.turn, ev.entity
+    );
 
     // Apply income for Team 1 at start of their turn
     for (team, mut resource) in resources.iter_mut() {
@@ -272,10 +275,9 @@ fn player_input_system(
         info!("--- Team 1 Resources ---");
         for (team, resource) in resources.iter() {
             if team.0 == 1 {
-                info!("{:?}: {} (+{}/turn)", 
-                    resource.resource_type, 
-                    resource.amount, 
-                    resource.per_turn_income
+                info!(
+                    "{:?}: {} (+{}/turn)",
+                    resource.resource_type, resource.amount, resource.per_turn_income
                 );
             }
         }

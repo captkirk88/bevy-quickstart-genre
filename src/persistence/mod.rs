@@ -1,15 +1,15 @@
 #![cfg(feature = "persistence")]
 
-use std::path::{Path, PathBuf};
-use std::fs::File;
-use std::io::{Result, Error, ErrorKind};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use serde::{Serialize, Deserialize};
-use serde::de::DeserializeOwned;
 use bevy::prelude::*;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{Error, ErrorKind, Result};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use crate::subgenre::idle::{LastSeen, IdleCurrencyStore, Prestige};
+use crate::subgenre::idle::{IdleCurrencyStore, LastSeen, Prestige};
 
 const DEFAULT_PERSISTENCE_COMPANY: &str = "bevy-quickstart-genre";
 const DEFAULT_PERSISTENCE_GAME: &str = "default";
@@ -22,7 +22,12 @@ struct SaveData {
 }
 
 /// Save selected resources into a JSON file at `path`.
-pub fn save_resources_to_file(path: &Path, last_seen: Option<&LastSeen>, wallet: &IdleCurrencyStore<String>, prestige: &Prestige) -> Result<()> {
+pub fn save_resources_to_file(
+    path: &Path,
+    last_seen: Option<&LastSeen>,
+    wallet: &IdleCurrencyStore<String>,
+    prestige: &Prestige,
+) -> Result<()> {
     let data = SaveData {
         last_seen: last_seen.cloned(),
         wallet: wallet.balances.clone(),
@@ -33,9 +38,12 @@ pub fn save_resources_to_file(path: &Path, last_seen: Option<&LastSeen>, wallet:
 }
 
 /// Load selected resources from `path`. Returns (last_seen_opt, IdleCurrencyStore, Prestige)
-pub fn load_resources_from_file(path: &Path) -> Result<(Option<LastSeen>, IdleCurrencyStore<String>, Prestige)> {
+pub fn load_resources_from_file(
+    path: &Path,
+) -> Result<(Option<LastSeen>, IdleCurrencyStore<String>, Prestige)> {
     let file = File::open(path)?;
-    let data: SaveData = serde_json::from_reader(file).map_err(|e| Error::new(ErrorKind::Other, e))?;
+    let data: SaveData =
+        serde_json::from_reader(file).map_err(|e| Error::new(ErrorKind::Other, e))?;
     let mut store = IdleCurrencyStore::default();
     for (k, v) in data.wallet.into_iter() {
         store.add(k, v);
@@ -72,13 +80,22 @@ pub fn init_fallback_persistent_resource<T>(app: &mut App, key: &str)
 where
     T: Resource + Default + Serialize + DeserializeOwned + Send + Sync + 'static,
 {
-    init_fallback_persistent_resource_with_company_game::<T>(app, DEFAULT_PERSISTENCE_COMPANY, DEFAULT_PERSISTENCE_GAME, key);
+    init_fallback_persistent_resource_with_company_game::<T>(
+        app,
+        DEFAULT_PERSISTENCE_COMPANY,
+        DEFAULT_PERSISTENCE_GAME,
+        key,
+    );
 }
 
 /// Like [`init_fallback_persistent_resource`] but allows specifying the company/game identifiers
 /// used to create the platform-specific save directory.
-pub fn init_fallback_persistent_resource_with_company_game<T>(app: &mut App, _company: &str, _game: &str, _key: &str)
-where
+pub fn init_fallback_persistent_resource_with_company_game<T>(
+    app: &mut App,
+    _company: &str,
+    _game: &str,
+    _key: &str,
+) where
     T: Resource + Default + Serialize + DeserializeOwned + Send + Sync + 'static,
 {
     // If bevy_pkv is available, prefer its typed persistence API
@@ -137,15 +154,19 @@ where
 }
 
 /// System: when a resource T changes (and is not newly added), save it to the configured file.
-fn save_on_change_system<T>(res: Res<T>, cfg: Option<Res<FallbackPersistence<T>>> )
+fn save_on_change_system<T>(res: Res<T>, cfg: Option<Res<FallbackPersistence<T>>>)
 where
     T: Resource + Serialize + DeserializeOwned + Send + Sync + 'static,
 {
-    if cfg.is_none() { return; }
+    if cfg.is_none() {
+        return;
+    }
     let cfg = cfg.unwrap();
 
     // Skip saves for newly added resources (e.g., the startup load/insert).
-    if res.is_added() { return; }
+    if res.is_added() {
+        return;
+    }
 
     if res.is_changed() {
         // Best-effort save; ignore errors (applications can add logging if desired)
@@ -172,20 +193,35 @@ pub fn default_save_path(company: &str, game: &str) -> Option<std::path::PathBuf
 }
 
 /// Save into the default platform location determined by `default_save_path`.
-pub fn save_resources_to_default_location(company: &str, game: &str, last_seen: Option<&LastSeen>, wallet: &IdleCurrencyStore<String>, prestige: &Prestige) -> Result<()> {
+pub fn save_resources_to_default_location(
+    company: &str,
+    game: &str,
+    last_seen: Option<&LastSeen>,
+    wallet: &IdleCurrencyStore<String>,
+    prestige: &Prestige,
+) -> Result<()> {
     if let Some(path) = default_save_path(company, game) {
         save_resources_to_file(&path, last_seen, wallet, prestige)
     } else {
-        Err(Error::new(ErrorKind::Other, "Could not determine default save directory"))
+        Err(Error::new(
+            ErrorKind::Other,
+            "Could not determine default save directory",
+        ))
     }
 }
 
 /// Load resources from the default platform location determined by `default_save_path`.
-pub fn load_resources_from_default_location(company: &str, game: &str) -> Result<(Option<LastSeen>, IdleCurrencyStore<String>, Prestige)> {
+pub fn load_resources_from_default_location(
+    company: &str,
+    game: &str,
+) -> Result<(Option<LastSeen>, IdleCurrencyStore<String>, Prestige)> {
     if let Some(path) = default_save_path(company, game) {
         load_resources_from_file(&path)
     } else {
-        Err(Error::new(ErrorKind::Other, "Could not determine default save directory"))
+        Err(Error::new(
+            ErrorKind::Other,
+            "Could not determine default save directory",
+        ))
     }
 }
 
@@ -213,7 +249,10 @@ impl PkvStore {
         } else {
             HashMap::new()
         };
-        Ok(Self { inner: Arc::new(Mutex::new(map)), path })
+        Ok(Self {
+            inner: Arc::new(Mutex::new(map)),
+            path,
+        })
     }
 
     /// Insert a key/value and persist to disk immediately.
@@ -245,7 +284,8 @@ impl PkvStore {
     pub fn load(&self) -> Result<()> {
         if self.path.exists() {
             let f = File::open(&self.path)?;
-            let map: HashMap<String, String> = serde_json::from_reader(f).map_err(|e| Error::new(ErrorKind::Other, e))?;
+            let map: HashMap<String, String> =
+                serde_json::from_reader(f).map_err(|e| Error::new(ErrorKind::Other, e))?;
             let mut m = self.inner.lock().unwrap();
             *m = map;
         }
@@ -266,7 +306,10 @@ pub fn open_default_pkv(company: &str, game: &str) -> Result<PkvStore> {
     if let Some(path) = default_pkv_path(company, game) {
         PkvStore::new(path)
     } else {
-        Err(Error::new(ErrorKind::Other, "Could not determine default save directory"))
+        Err(Error::new(
+            ErrorKind::Other,
+            "Could not determine default save directory",
+        ))
     }
 }
 
@@ -287,11 +330,16 @@ impl PersistencePlugin {
     /// These identifiers are used only when the `bevy_pkv` feature is enabled; otherwise
     /// they are ignored and the plugin will use the file-backed store.
     pub fn new(company: impl Into<String>, game: impl Into<String>) -> Self {
-        Self { company: company.into(), game: game.into() }
+        Self {
+            company: company.into(),
+            game: game.into(),
+        }
     }
 
     /// Create an instance that uses default identifiers (or file-backed store when `bevy_pkv` is off).
-    pub fn default_plugin() -> Self { Self::default() }
+    pub fn default_plugin() -> Self {
+        Self::default()
+    }
 }
 
 impl Plugin for PersistencePlugin {
@@ -312,11 +360,12 @@ impl Plugin for PersistencePlugin {
                     app.insert_resource(store);
                 }
                 Err(e) => {
-                    bevy::log::warn!("PersistencePlugin: Could not initialize file-backed PkvStore; persistence will be unavailable. Error: {}", e);
+                    bevy::log::warn!(
+                        "PersistencePlugin: Could not initialize file-backed PkvStore; persistence will be unavailable. Error: {}",
+                        e
+                    );
                 }
             }
         }
     }
 }
-
-

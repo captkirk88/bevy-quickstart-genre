@@ -3,12 +3,13 @@
 //! Provides idle gameplay primitives: income generators, wallet, upgrades, prestige
 //! and offline progression.
 
-use bevy::prelude::*;
 use crate::core::Genre;
+use bevy::prelude::*;
 
 pub mod prelude {
     pub use super::{
-        IdleGenre, IdlePassiveIncome, IdleGenerator, IdleCurrencyStore, IdleUpgrades, Prestige, PrestigeRequestEvent, PrestigeAwardedEvent, LastSeen
+        IdleCurrencyStore, IdleGenerator, IdleGenre, IdlePassiveIncome, IdleUpgrades, LastSeen,
+        Prestige, PrestigeAwardedEvent, PrestigeRequestEvent,
     };
 }
 
@@ -27,8 +28,6 @@ pub struct IdleTickEvent {
     pub amount: f32,
 }
 
-
-
 /// Global upgrades affecting income (simple example: flat multiplier per purchase).
 #[derive(Debug, Resource)]
 pub struct IdleUpgrades {
@@ -38,7 +37,10 @@ pub struct IdleUpgrades {
 
 impl Default for IdleUpgrades {
     fn default() -> Self {
-        Self { count: 0, base_multiplier: 1.15 }
+        Self {
+            count: 0,
+            base_multiplier: 1.15,
+        }
     }
 }
 
@@ -89,7 +91,7 @@ pub struct IdleCurrencyStore<K = String> {
 impl<K> IdleCurrencyStore<K>
 where
     K: std::hash::Hash + Eq + Clone,
-{   
+{
     /// Add currency to the store (positive or negative).
     pub fn add(&mut self, key: K, amount: f64) {
         *self.balances.entry(key).or_insert(0.0) += amount;
@@ -121,7 +123,8 @@ impl LastSeen {
     /// Save the `LastSeen` to `path` as JSON.
     pub fn save_to_file(&self, path: &std::path::Path) -> std::io::Result<()> {
         let file = std::fs::File::create(path)?;
-        serde_json::to_writer(file, self).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+        serde_json::to_writer(file, self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
     }
 
     /// Load `LastSeen` from `path` (JSON).
@@ -171,12 +174,18 @@ fn idle_tick_system(
             for (entity, income) in income_q.iter() {
                 let amount = (income.0 as f64) * offline;
                 total_income += amount;
-                commands.trigger(IdleTickEvent { entity, amount: amount as f32 });
+                commands.trigger(IdleTickEvent {
+                    entity,
+                    amount: amount as f32,
+                });
             }
             for (entity, generator) in gen_q.iter() {
                 let amount = (generator.0 as f64) * offline;
                 total_income += amount;
-                commands.trigger(IdleTickEvent { entity, amount: amount as f32 });
+                commands.trigger(IdleTickEvent {
+                    entity,
+                    amount: amount as f32,
+                });
             }
         }
     }
@@ -185,13 +194,19 @@ fn idle_tick_system(
     for (entity, income) in income_q.iter() {
         let amount = (income.0 * dt) as f64;
         total_income += amount;
-        commands.trigger(IdleTickEvent { entity, amount: amount as f32 });
+        commands.trigger(IdleTickEvent {
+            entity,
+            amount: amount as f32,
+        });
     }
 
     for (entity, generator) in gen_q.iter() {
         let amount = (generator.0 * dt) as f64;
         total_income += amount;
-        commands.trigger(IdleTickEvent { entity, amount: amount as f32 });
+        commands.trigger(IdleTickEvent {
+            entity,
+            amount: amount as f32,
+        });
     }
 
     // Apply upgrades multiplier and credit wallet
@@ -199,13 +214,15 @@ fn idle_tick_system(
     if credited > 0.0 {
         // Default currency key is "gold" for idle crediting
         wallet.add("gold".to_string(), credited);
-        debug!("Credited {:.4} to wallet (mult x{})", credited, upgrades.multiplier());
+        debug!(
+            "Credited {:.4} to wallet (mult x{})",
+            credited,
+            upgrades.multiplier()
+        );
     }
 
     last_seen.0 = now;
 }
-
-
 
 /// Handle prestige requests: compute prestige from wallet, award points, and reset wallet & upgrades.
 #[derive(Default, Resource)]
@@ -253,10 +270,14 @@ mod tests {
 
         let ent = app.world_mut().spawn(IdlePassiveIncome(2.0)).id();
 
-        app.add_observer(move |ev: On<IdleTickEvent>, mut cnt: ResMut<ReceivedCount>| {
-            cnt.0 += 1;
-            if ev.entity != ent { panic!("unexpected entity in IdleTickEvent"); }
-        });
+        app.add_observer(
+            move |ev: On<IdleTickEvent>, mut cnt: ResMut<ReceivedCount>| {
+                cnt.0 += 1;
+                if ev.entity != ent {
+                    panic!("unexpected entity in IdleTickEvent");
+                }
+            },
+        );
 
         // Run a few updates
         for _ in 0..5 {
@@ -264,7 +285,11 @@ mod tests {
         }
 
         let cnt = app.world().get_resource::<ReceivedCount>().unwrap();
-        assert!(cnt.0 >= 5, "expected at least one IdleTickEvent per update, got {}", cnt.0);
+        assert!(
+            cnt.0 >= 5,
+            "expected at least one IdleTickEvent per update, got {}",
+            cnt.0
+        );
     }
 
     #[test]
@@ -291,7 +316,9 @@ mod tests {
             let mut req = app.world_mut().resource_mut::<PrestigeRequest>();
             req.0 = true;
         }
-        for _ in 0..2 { app.update(); }
+        for _ in 0..2 {
+            app.update();
+        }
 
         // Prestige should have been awarded (given large income rate above)
         let prestige = app.world().get_resource::<Prestige>().unwrap();
@@ -300,7 +327,11 @@ mod tests {
         // Wallet reset (allow small rounding epsilon from a frame credit)
         let wallet = app.world().get_resource::<IdleCurrencyStore>().unwrap();
         // Allow small balance due to a frame credit after reset; should be minimal
-        assert!(wallet.balance(&"gold".to_string()) < 1.0, "wallet not reset properly: {}", wallet.balance(&"gold".to_string()));
+        assert!(
+            wallet.balance(&"gold".to_string()) < 1.0,
+            "wallet not reset properly: {}",
+            wallet.balance(&"gold".to_string())
+        );
     }
 
     #[cfg(feature = "persistence")]

@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::core::Genre;
+use bevy::prelude::*;
 
 #[cfg(feature = "turn_based")]
 use crate::core::ActionPoints;
@@ -8,11 +8,13 @@ use crate::core::ActionPoints;
 use crate::subgenre::turn_based::TurnStartEvent;
 
 pub mod prelude {
-    pub use super::{Experience, Level, Health, Mana, StatusEffect, StatusEffects, BaseActionPoints, SkillInfo, SkillTree};
+    pub use super::{
+        BaseActionPoints, Experience, Health, Level, Mana, SkillInfo, SkillTree, StatusEffect,
+        StatusEffects,
+    };
 }
 
 use std::collections::HashSet;
-
 
 /// Health component for living entities.
 #[derive(Debug, Clone, Copy, Component)]
@@ -150,16 +152,25 @@ fn clamp_mana_system(mut query: Query<(&mut Mana, &MaxMana)>) {
 #[cfg(feature = "turn_based")]
 fn rpg_on_turn_start(
     ev: On<TurnStartEvent>,
-    mut query: Query<(&mut ActionPoints, Option<&BaseActionPoints>, Option<&StatusEffects>)>,
+    mut query: Query<(
+        &mut ActionPoints,
+        Option<&BaseActionPoints>,
+        Option<&StatusEffects>,
+    )>,
 ) {
     let entity = ev.entity;
-    
+
     if let Ok((mut ap, base_ap, status_effects)) = query.get_mut(entity) {
         // Check if stunned - stunned entities get 0 AP
         let is_stunned = status_effects
-            .map(|effects| effects.0.iter().any(|e| e.effect_type == StatusEffectType::Stun))
+            .map(|effects| {
+                effects
+                    .0
+                    .iter()
+                    .any(|e| e.effect_type == StatusEffectType::Stun)
+            })
             .unwrap_or(false);
-        
+
         if is_stunned {
             ap.0 = 0;
             debug!("Entity {:?} is stunned and cannot act this turn!", entity);
@@ -167,22 +178,26 @@ fn rpg_on_turn_start(
             // Grant action points based on BaseActionPoints or default
             let base = base_ap.map(|b| b.0).unwrap_or(3);
             ap.0 = base;
-            debug!("Entity {:?} granted {} action points for turn {}", entity, base, ev.turn);
+            debug!(
+                "Entity {:?} granted {} action points for turn {}",
+                entity, base, ev.turn
+            );
         }
     }
 }
 
 #[cfg(feature = "turn_based")]
-fn process_status_effects_system(
-    mut query: Query<(Entity, &mut Health, &mut StatusEffects)>,
-) {
+fn process_status_effects_system(mut query: Query<(Entity, &mut Health, &mut StatusEffects)>) {
     for (entity, mut health, mut effects) in query.iter_mut() {
         // Process each status effect
         for effect in effects.0.iter() {
             match effect.effect_type {
                 StatusEffectType::DamageOverTime(damage) => {
                     health.0 -= damage;
-                    debug!("Entity {:?} takes {} damage from {}", entity, damage, effect.name);
+                    debug!(
+                        "Entity {:?} takes {} damage from {}",
+                        entity, damage, effect.name
+                    );
                 }
                 StatusEffectType::HealOverTime(heal) => {
                     health.0 += heal;
@@ -191,20 +206,22 @@ fn process_status_effects_system(
                 _ => {} // Buffs/debuffs/stun are handled elsewhere
             }
         }
-        
+
         // Decrement durations and remove expired effects
         effects.0.retain_mut(|effect| {
             if effect.duration > 0 {
                 effect.duration -= 1;
                 true
             } else {
-                debug!("Status effect '{}' expired on entity {:?}", effect.name, entity);
+                debug!(
+                    "Status effect '{}' expired on entity {:?}",
+                    effect.name, entity
+                );
                 false
             }
         });
     }
 }
-
 
 fn gain_xp_system(mut query: Query<(&mut Experience, &mut Level)>) {
     for (mut xp, mut level) in query.iter_mut() {
@@ -219,8 +236,8 @@ fn gain_xp_system(mut query: Query<(&mut Experience, &mut Level)>) {
 #[cfg(test)]
 mod skill_tests {
     use super::*;
-    use crate::core::{Skills, SkillTrait, SkillSystem, process_skill_queue_system};
     use crate::GenrePlugin;
+    use crate::core::{SkillSystem, SkillTrait, Skills, process_skill_queue_system};
 
     #[test]
     fn fireball_skill_reduces_health_and_mana() {
@@ -229,7 +246,10 @@ mod skill_tests {
         app.add_plugins(GenrePlugin(RpgGenre::default()));
 
         // Spawn caster with Mana and an empty Skills component, plus target with Health
-        let caster = app.world_mut().spawn((Mana(50_i32), Skills::default())).id();
+        let caster = app
+            .world_mut()
+            .spawn((Mana(50_i32), Skills::default()))
+            .id();
         let target = app.world_mut().spawn((Health(60_i32),)).id();
 
         // Define Fireball skill (no attacker field)
@@ -237,27 +257,35 @@ mod skill_tests {
             target: Entity,
         }
         impl SkillTrait for Fireball {
-            fn cost(&self) -> i32 { 10 }
-            fn description(&self) -> &str { "Fireball" }
+            fn cost(&self) -> i32 {
+                10
+            }
+            fn description(&self) -> &str {
+                "Fireball"
+            }
             fn system(&self, actor: Entity) -> SkillSystem {
                 let target = self.target;
-                SkillSystem::new(move |mut mana_q: Query<&mut Mana>, mut health_q: Query<&mut Health>| {
-                    if let Ok(mut man) = mana_q.get_mut(actor) {
-                        if man.0 >= 10 {
-                            man.0 -= 10;
-                            if let Ok(mut h) = health_q.get_mut(target) {
-                                h.0 -= 15;
+                SkillSystem::new(
+                    move |mut mana_q: Query<&mut Mana>, mut health_q: Query<&mut Health>| {
+                        if let Ok(mut man) = mana_q.get_mut(actor) {
+                            if man.0 >= 10 {
+                                man.0 -= 10;
+                                if let Ok(mut h) = health_q.get_mut(target) {
+                                    h.0 -= 15;
+                                }
                             }
                         }
-                    }
-                })
+                    },
+                )
             }
         }
 
         // Enqueue a one-shot usage on caster's Skills and process it
         {
             let mut em = app.world_mut().entity_mut(caster);
-            em.get_mut::<Skills>().unwrap().push_temp(Fireball { target });
+            em.get_mut::<Skills>()
+                .unwrap()
+                .push_temp(Fireball { target });
         }
 
         process_skill_queue_system(app.world_mut());
@@ -280,7 +308,10 @@ mod tests {
         app.add_plugins(MinimalPlugins);
         app.add_systems(Update, gain_xp_system);
 
-        let entity = app.world_mut().spawn((Experience(200_u64), Level(1_u32))).id();
+        let entity = app
+            .world_mut()
+            .spawn((Experience(200_u64), Level(1_u32)))
+            .id();
         app.update();
 
         let xp = app.world().get::<Experience>(entity).unwrap();

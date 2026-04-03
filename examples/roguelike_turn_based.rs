@@ -6,12 +6,13 @@
 //! Run with: `cargo run --example roguelike_turn_based --features "roguelike turn_based"`
 
 use bevy::prelude::*;
-use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
-use bevy_quickstart_genre::subgenre::turn_based::{ActiveTurn, TurnManager, TurnStartEvent, TurnEndEvent};
 use bevy_quickstart_genre::roguelike::{
-    Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootEntry, LootRarity,
-    PermadeathEvent,
+    DungeonLevel, LootEntry, LootRarity, LootTable, Permadeath, PermadeathEvent, ProcGenSeed,
 };
+use bevy_quickstart_genre::subgenre::turn_based::{
+    ActiveTurn, TurnEndEvent, TurnManager, TurnStartEvent,
+};
+use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
 
 #[derive(Component)]
 struct Player;
@@ -110,15 +111,21 @@ impl ActionTrait for AttackAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |attacker_query: Query<&Attack>, mut target_query: Query<(&mut Health, &Defense)>| {
-            if let Ok(atk) = attacker_query.get(self.attacker) {
-                if let Ok((mut health, def)) = target_query.get_mut(self.target) {
-                    let damage = (atk.0 - def.0).max(1);
-                    health.0 -= damage;
-                    info!("Attack dealt {} damage! (ATK {} vs DEF {})", damage, atk.0, def.0);
+        ActionSystem::new(
+            move |attacker_query: Query<&Attack>,
+                  mut target_query: Query<(&mut Health, &Defense)>| {
+                if let Ok(atk) = attacker_query.get(self.attacker) {
+                    if let Ok((mut health, def)) = target_query.get_mut(self.target) {
+                        let damage = (atk.0 - def.0).max(1);
+                        health.0 -= damage;
+                        info!(
+                            "Attack dealt {} damage! (ATK {} vs DEF {})",
+                            damage, atk.0, def.0
+                        );
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -136,29 +143,47 @@ impl ActionTrait for UseItemAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut query: Query<(&mut Health, &MaxHealth, &mut Attack, &mut Defense, &mut Inventory)>| {
-            if let Ok((mut health, max_health, mut attack, mut defense, mut inventory)) = query.get_mut(self.entity) {
-                if self.item_index < inventory.0.len() {
-                    let item = inventory.0.remove(self.item_index);
-                    match item.effect {
-                        ItemEffect::Heal(amount) => {
-                            let old_health = health.0;
-                            health.0 = (health.0 + amount).min(max_health.0);
-                            info!("Used {}! Healed {} HP ({} -> {})", 
-                                item.name, health.0 - old_health, old_health, health.0);
-                        }
-                        ItemEffect::AttackBoost(amount) => {
-                            attack.0 += amount;
-                            info!("Used {}! Attack +{} (now {})", item.name, amount, attack.0);
-                        }
-                        ItemEffect::DefenseBoost(amount) => {
-                            defense.0 += amount;
-                            info!("Used {}! Defense +{} (now {})", item.name, amount, defense.0);
+        ActionSystem::new(
+            move |mut query: Query<(
+                &mut Health,
+                &MaxHealth,
+                &mut Attack,
+                &mut Defense,
+                &mut Inventory,
+            )>| {
+                if let Ok((mut health, max_health, mut attack, mut defense, mut inventory)) =
+                    query.get_mut(self.entity)
+                {
+                    if self.item_index < inventory.0.len() {
+                        let item = inventory.0.remove(self.item_index);
+                        match item.effect {
+                            ItemEffect::Heal(amount) => {
+                                let old_health = health.0;
+                                health.0 = (health.0 + amount).min(max_health.0);
+                                info!(
+                                    "Used {}! Healed {} HP ({} -> {})",
+                                    item.name,
+                                    health.0 - old_health,
+                                    old_health,
+                                    health.0
+                                );
+                            }
+                            ItemEffect::AttackBoost(amount) => {
+                                attack.0 += amount;
+                                info!("Used {}! Attack +{} (now {})", item.name, amount, attack.0);
+                            }
+                            ItemEffect::DefenseBoost(amount) => {
+                                defense.0 += amount;
+                                info!(
+                                    "Used {}! Defense +{} (now {})",
+                                    item.name, amount, defense.0
+                                );
+                            }
                         }
                     }
                 }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -176,15 +201,17 @@ impl ActionTrait for DescendStairsAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut query: Query<&mut DungeonLevel>, mut commands: Commands| {
-            if let Ok(mut level) = query.get_mut(self.entity) {
-                level.0 += 1;
-                info!("=== DESCENDED TO DUNGEON LEVEL {} ===", level.0);
-                
-                // In a real game, regenerate the dungeon here
-                commands.trigger(DungeonRegenerateEvent { level: level.0 });
-            }
-        })
+        ActionSystem::new(
+            move |mut query: Query<&mut DungeonLevel>, mut commands: Commands| {
+                if let Ok(mut level) = query.get_mut(self.entity) {
+                    level.0 += 1;
+                    info!("=== DESCENDED TO DUNGEON LEVEL {} ===", level.0);
+
+                    // In a real game, regenerate the dungeon here
+                    commands.trigger(DungeonRegenerateEvent { level: level.0 });
+                }
+            },
+        )
     }
 }
 
@@ -197,7 +224,9 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(TurnManager::default()))
-        .add_plugins(GenrePlugin(bevy_quickstart_genre::roguelike::RoguelikeGenre::default()))
+        .add_plugins(GenrePlugin(
+            bevy_quickstart_genre::roguelike::RoguelikeGenre::default(),
+        ))
         .add_systems(Startup, setup)
         .add_observer(on_turn_start)
         .add_observer(on_turn_end)
@@ -297,7 +326,10 @@ fn setup(mut commands: Commands) {
         ))
         .id();
 
-    commands.insert_resource(GameEntities { player, monster: Some(monster) });
+    commands.insert_resource(GameEntities {
+        player,
+        monster: Some(monster),
+    });
 
     info!("Player: HP 30, ATK 5, DEF 2");
     info!("Monster: HP 15, ATK 4, DEF 1");
@@ -310,10 +342,7 @@ struct GameEntities {
     monster: Option<Entity>,
 }
 
-fn on_turn_start(
-    ev: On<TurnStartEvent>,
-    query: Query<&Team>,
-) {
+fn on_turn_start(ev: On<TurnStartEvent>, query: Query<&Team>) {
     if let Ok(team) = query.get(ev.entity) {
         let side = if team.0 == 1 { "Player" } else { "Monster" };
         info!("--- {}'s turn {} ---", side, ev.turn);
@@ -348,14 +377,22 @@ fn on_permadeath(ev: On<PermadeathEvent>, query: Query<&DungeonLevel>) {
     }
 }
 
-fn on_dungeon_regenerate(ev: On<DungeonRegenerateEvent>, seed: Res<ProcGenSeed>, mut commands: Commands, mut entities: ResMut<GameEntities>) {
-    info!("Generating dungeon level {} with seed {}...", ev.level, seed.0);
-    
+fn on_dungeon_regenerate(
+    ev: On<DungeonRegenerateEvent>,
+    seed: Res<ProcGenSeed>,
+    mut commands: Commands,
+    mut entities: ResMut<GameEntities>,
+) {
+    info!(
+        "Generating dungeon level {} with seed {}...",
+        ev.level, seed.0
+    );
+
     // Spawn new monster for this level (scaled by depth)
     let monster_hp = 15 + (ev.level as i32 - 1) * 5;
     let monster_atk = 4 + (ev.level as i32 - 1) * 2;
     let monster_def = 1 + (ev.level as i32 - 1);
-    
+
     let monster = commands
         .spawn((
             Monster,
@@ -369,10 +406,13 @@ fn on_dungeon_regenerate(ev: On<DungeonRegenerateEvent>, seed: Res<ProcGenSeed>,
             ActionPoints(1),
         ))
         .id();
-    
+
     entities.monster = Some(monster);
-    
-    info!("A monster appears! HP: {}, ATK: {}, DEF: {}", monster_hp, monster_atk, monster_def);
+
+    info!(
+        "A monster appears! HP: {}, ATK: {}, DEF: {}",
+        monster_hp, monster_atk, monster_def
+    );
 }
 
 fn player_input_system(
@@ -380,7 +420,18 @@ fn player_input_system(
     entities: Res<GameEntities>,
     active_turn: Res<ActiveTurn>,
     mut action_queue: ResMut<ActionQueue>,
-    mut player_query: Query<(&Health, &MaxHealth, &Attack, &Defense, &mut ActionPoints, &Inventory, &DungeonLevel), With<Player>>,
+    mut player_query: Query<
+        (
+            &Health,
+            &MaxHealth,
+            &Attack,
+            &Defense,
+            &mut ActionPoints,
+            &Inventory,
+            &DungeonLevel,
+        ),
+        With<Player>,
+    >,
     commands: Commands,
 ) {
     if active_turn.0 != Some(entities.player) {
@@ -388,7 +439,9 @@ fn player_input_system(
         return;
     }
 
-    let Ok((health, max_health, attack, defense, mut ap, inventory, level)) = player_query.single_mut() else {
+    let Ok((health, max_health, attack, defense, mut ap, inventory, level)) =
+        player_query.single_mut()
+    else {
         return;
     };
 
@@ -503,10 +556,13 @@ fn check_monsters_system(
             entities.monster = None;
 
             // Drop loot
-            if let (Ok(mut inventory), Ok((_, level))) = (player_inventory.single_mut(), player_query.single()) {
+            if let (Ok(mut inventory), Ok((_, level))) =
+                (player_inventory.single_mut(), player_query.single())
+            {
                 // Drop 1-2 items, keeping it simple but still interesting.
                 let drop_count = 1 + ((seed.0.wrapping_add(level.0 as u64) % 2) as usize);
-                let loot = loot_table.pick_multiple(seed.0.wrapping_add(level.0 as u64), drop_count);
+                let loot =
+                    loot_table.pick_multiple(seed.0.wrapping_add(level.0 as u64), drop_count);
 
                 for item_id in loot {
                     let item = match item_id.as_str() {
@@ -545,5 +601,4 @@ fn check_monsters_system(
             info!("Stairs revealed. Press Shift+> to descend.");
         }
     }
-
 }

@@ -2,11 +2,13 @@
 //!
 //! Provides systems for continuous action processing, cooldowns, and time-based mechanics.
 
+use crate::core::{ActionQueue, Genre};
 use bevy::prelude::*;
-use crate::core::{Genre, ActionQueue};
 
 pub mod prelude {
-    pub use super::{Cooldown, TimeScale, GamePaused, ActionExecutedEvent, PauseEvent, RealTimeGenre};
+    pub use super::{
+        ActionExecutedEvent, Cooldown, GamePaused, PauseEvent, RealTimeGenre, TimeScale,
+    };
 }
 
 /// Cooldown component for abilities/actions.
@@ -26,8 +28,6 @@ impl Cooldown {
             duration,
         }
     }
-
-
 
     /// Create a cooldown that starts ready (0 remaining).
     /// Useful for spawning entities with abilities ready to use.
@@ -96,7 +96,10 @@ impl Genre for RealTimeGenre {
             .init_resource::<TimeScale>()
             .init_resource::<GamePaused>()
             .add_systems(Update, tick_cooldowns_system)
-            .add_systems(Update, process_realtime_actions_system.run_if(game_not_paused));
+            .add_systems(
+                Update,
+                process_realtime_actions_system.run_if(game_not_paused),
+            );
     }
 }
 
@@ -133,11 +136,13 @@ fn process_realtime_actions_system(world: &mut World) {
     if let Some(mut action_entry) = action {
         let actor = action_entry.actor();
         action_entry.run(world);
-        
+
         // Trigger event
         let timestamp = world.resource::<Time>().elapsed_secs_f64();
-        world.commands().trigger(ActionExecutedEvent { actor, timestamp });
-        
+        world
+            .commands()
+            .trigger(ActionExecutedEvent { actor, timestamp });
+
         debug!("Real-time action executed for entity {:?}", actor);
     }
 }
@@ -151,11 +156,11 @@ mod tests {
         let mut cooldown = Cooldown::new(5.0);
         cooldown.trigger();
         assert!(!cooldown.is_ready());
-        
+
         cooldown.tick(3.0);
         assert!(!cooldown.is_ready());
         assert!((cooldown.remaining - 2.0).abs() < 0.001);
-        
+
         cooldown.tick(3.0);
         assert!(cooldown.is_ready());
         assert!(cooldown.remaining <= 0.0);

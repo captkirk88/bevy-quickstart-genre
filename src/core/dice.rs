@@ -11,6 +11,8 @@
 pub struct Dice {
     pub seed: u64,
     pub sides: u32,
+
+    
 }
 
 impl Dice {

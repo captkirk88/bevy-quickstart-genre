@@ -15,16 +15,29 @@ fn main() {
 
 fn setup(world: &mut World) {
     // Spawn several clues in the world
-    world.spawn(Clue { id: "letter_fragment_1".to_string() });
-    world.spawn(Clue { id: "letter_fragment_2".to_string() });
-    world.spawn(Clue { id: "diary_entry".to_string() });
-    world.spawn(Clue { id: "photograph".to_string() });
-    world.spawn(Clue { id: "witness_statement".to_string() });
+    world.spawn(Clue {
+        id: "letter_fragment_1".to_string(),
+    });
+    world.spawn(Clue {
+        id: "letter_fragment_2".to_string(),
+    });
+    world.spawn(Clue {
+        id: "diary_entry".to_string(),
+    });
+    world.spawn(Clue {
+        id: "photograph".to_string(),
+    });
+    world.spawn(Clue {
+        id: "witness_statement".to_string(),
+    });
 
     info!("Mystery: Find all 5 clues to solve the mystery!");
 }
 
-fn on_clue_event(trigger: On<ClueDiscoveredEvent>, mut mystery_state: ResMut<MysteryState<String>>) {
+fn on_clue_event(
+    trigger: On<ClueDiscoveredEvent>,
+    mut mystery_state: ResMut<MysteryState<String>>,
+) {
     let total_clues = 5; // We spawned 5 clues in setup
     mystery_state.discover(trigger.clue_id.clone());
 

@@ -31,6 +31,13 @@
 - The `Discovered` marker component can be used to tag clue entities that have been found.
 - Default `Clue` uses `String` IDs, but custom clue types can use any hashable ID type via the generic `ClueSpec` trait.
 
+## Quest design notes
+
+- `quest` is intentionally cross-genre: quest definitions live in `QuestAsset`, runtime progress lives in `QuestState`, and save snapshots live in `QuestJournalAsset`.
+- Objectives and checker-based prerequisites are evaluated through `QuestCheckerRegistry`, which maps authored checker ids to Bevy systems taking `In<QuestCheckContext>` and returning `bool`.
+- Optional objectives do not block completion. A quest completes when all non-optional objectives are complete.
+- Reward data is modeled structurally in authored assets, but reward execution remains the responsibility of downstream games so the crate does not hard-code RPG or adventure semantics.
+
 Example: Turn-based RPG
 
 - `turn_based::TurnManager` publishes `TurnStartEvent` and `TurnEndEvent` and keeps a `TurnCounter` resource.

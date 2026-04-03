@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use bevy_quickstart_genre::GenrePlugin;
 use bevy_quickstart_genre::Team;
 use bevy_quickstart_genre::strategy::{StrategyGenre, StrategyResource};
-use bevy_quickstart_genre::subgenre::real_time::{RealTimeGenre, Cooldown, TimeScale, GamePaused};
+use bevy_quickstart_genre::subgenre::real_time::{Cooldown, GamePaused, RealTimeGenre, TimeScale};
 
 #[derive(Component)]
 struct Unit {
@@ -210,7 +210,14 @@ fn combat_system(
     time: Res<Time>,
     paused: Res<GamePaused>,
     mut commands: Commands,
-    mut units: Query<(Entity, &Unit, &mut Cooldown, &Transform, &Team, Option<&AttackTarget>)>,
+    mut units: Query<(
+        Entity,
+        &Unit,
+        &mut Cooldown,
+        &Transform,
+        &Team,
+        Option<&AttackTarget>,
+    )>,
     mut healths: Query<&mut Health>,
 ) {
     if paused.0 {

@@ -31,7 +31,11 @@ impl FogOfWar {
     }
 
     pub fn set_visibility(&mut self, team_id: u32, visibility: TileVisibility) {
-        if let Some((_, vis)) = self.team_visibility.iter_mut().find(|(id, _)| *id == team_id) {
+        if let Some((_, vis)) = self
+            .team_visibility
+            .iter_mut()
+            .find(|(id, _)| *id == team_id)
+        {
             *vis = visibility;
         } else {
             self.team_visibility.push((team_id, visibility));

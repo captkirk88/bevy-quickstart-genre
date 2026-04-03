@@ -5,10 +5,10 @@
 //!
 //! Run with: `cargo run --example action_real_time --features "action real_time"`
 
-use bevy::prelude::*;
 use bevy::ecs::system::ParamSet;
+use bevy::prelude::*;
+use bevy_quickstart_genre::subgenre::real_time::{Cooldown, GamePaused, RealTimeGenre, TimeScale};
 use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
-use bevy_quickstart_genre::subgenre::real_time::{Cooldown, RealTimeGenre, GamePaused, TimeScale};
 
 #[derive(Component)]
 struct Player;
@@ -92,47 +92,51 @@ impl ActionTrait for LightAttackAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut params: ParamSet<(
-            Query<&Position, With<Player>>,
-            Query<(&Position, &mut Health), With<Enemy>>,
-            Query<&mut ComboCounter>,
-        )>| {
-            // Get player position first (scope limits borrow)
-            let (player_x, player_y) = {
-                let p0 = params.p0();
-                let Ok(pos) = p0.single() else { return; };
-                (pos.x, pos.y)
-            };
-            
-            let attack_range = 2.0;
-            
-            // Damage enemies (new scope for p1 borrow)
-            let hit = {
-                let mut hit = false;
-                for (enemy_pos, mut health) in params.p1().iter_mut() {
-                    let dx = enemy_pos.x - player_x;
-                    let dy = enemy_pos.y - player_y;
-                    let distance = (dx * dx + dy * dy).sqrt();
-                    
-                    if distance <= attack_range {
-                        let damage = 5;
-                        health.0 -= damage;
-                        info!("Light attack hit! {} damage", damage);
-                        hit = true;
+        ActionSystem::new(
+            move |mut params: ParamSet<(
+                Query<&Position, With<Player>>,
+                Query<(&Position, &mut Health), With<Enemy>>,
+                Query<&mut ComboCounter>,
+            )>| {
+                // Get player position first (scope limits borrow)
+                let (player_x, player_y) = {
+                    let p0 = params.p0();
+                    let Ok(pos) = p0.single() else {
+                        return;
+                    };
+                    (pos.x, pos.y)
+                };
+
+                let attack_range = 2.0;
+
+                // Damage enemies (new scope for p1 borrow)
+                let hit = {
+                    let mut hit = false;
+                    for (enemy_pos, mut health) in params.p1().iter_mut() {
+                        let dx = enemy_pos.x - player_x;
+                        let dy = enemy_pos.y - player_y;
+                        let distance = (dx * dx + dy * dy).sqrt();
+
+                        if distance <= attack_range {
+                            let damage = 5;
+                            health.0 -= damage;
+                            info!("Light attack hit! {} damage", damage);
+                            hit = true;
+                        }
+                    }
+                    hit
+                };
+
+                // Update combo (p2 access after p1 borrow dropped)
+                if hit {
+                    if let Ok(mut combo) = params.p2().get_mut(self.attacker) {
+                        combo.hits += 1;
+                        combo.timer = 2.0;
+                        info!("Combo: {}!", combo.hits);
                     }
                 }
-                hit
-            };
-            
-            // Update combo (p2 access after p1 borrow dropped)
-            if hit {
-                if let Ok(mut combo) = params.p2().get_mut(self.attacker) {
-                    combo.hits += 1;
-                    combo.timer = 2.0;
-                    info!("Combo: {}!", combo.hits);
-                }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -150,57 +154,64 @@ impl ActionTrait for HeavyAttackAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut params: ParamSet<(
-            Query<&Position, With<Player>>,
-            Query<(&Position, &mut Health), With<Enemy>>,
-            Query<&mut ComboCounter>,
-        )>| {
-            // Get player position first (scope limits borrow)
-            let (player_x, player_y) = {
-                let p0 = params.p0();
-                let Ok(pos) = p0.single() else { return; };
-                (pos.x, pos.y)
-            };
-            
-            // Get combo multiplier (scope for p2 read)
-            let combo_mult = {
-                let p2 = params.p2();
-                if let Ok(combo) = p2.get(self.attacker) {
-                    1.0 + (combo.hits as f32 * 0.1)
-                } else {
-                    1.0
-                }
-            };
-            
-            let attack_range = 2.5;
-            
-            // Damage enemies (scope for p1 borrow)
-            let hit = {
-                let mut hit = false;
-                for (enemy_pos, mut health) in params.p1().iter_mut() {
-                    let dx = enemy_pos.x - player_x;
-                    let dy = enemy_pos.y - player_y;
-                    let distance = (dx * dx + dy * dy).sqrt();
-                    
-                    if distance <= attack_range {
-                        let damage = (15.0 * combo_mult) as i32;
-                        health.0 -= damage;
-                        info!("Heavy attack hit! {} damage ({}x combo)", damage, combo_mult);
-                        hit = true;
+        ActionSystem::new(
+            move |mut params: ParamSet<(
+                Query<&Position, With<Player>>,
+                Query<(&Position, &mut Health), With<Enemy>>,
+                Query<&mut ComboCounter>,
+            )>| {
+                // Get player position first (scope limits borrow)
+                let (player_x, player_y) = {
+                    let p0 = params.p0();
+                    let Ok(pos) = p0.single() else {
+                        return;
+                    };
+                    (pos.x, pos.y)
+                };
+
+                // Get combo multiplier (scope for p2 read)
+                let combo_mult = {
+                    let p2 = params.p2();
+                    if let Ok(combo) = p2.get(self.attacker) {
+                        1.0 + (combo.hits as f32 * 0.1)
+                    } else {
+                        1.0
+                    }
+                };
+
+                let attack_range = 2.5;
+
+                // Damage enemies (scope for p1 borrow)
+                let hit = {
+                    let mut hit = false;
+                    for (enemy_pos, mut health) in params.p1().iter_mut() {
+                        let dx = enemy_pos.x - player_x;
+                        let dy = enemy_pos.y - player_y;
+                        let distance = (dx * dx + dy * dy).sqrt();
+
+                        if distance <= attack_range {
+                            let damage = (15.0 * combo_mult) as i32;
+                            health.0 -= damage;
+                            info!(
+                                "Heavy attack hit! {} damage ({}x combo)",
+                                damage, combo_mult
+                            );
+                            hit = true;
+                        }
+                    }
+                    hit
+                };
+
+                // Update combo (p2 access after p1 borrow dropped)
+                if hit {
+                    if let Ok(mut combo) = params.p2().get_mut(self.attacker) {
+                        combo.hits += 2;
+                        combo.timer = 2.0;
+                        info!("Combo: {}!", combo.hits);
                     }
                 }
-                hit
-            };
-            
-            // Update combo (p2 access after p1 borrow dropped)
-            if hit {
-                if let Ok(mut combo) = params.p2().get_mut(self.attacker) {
-                    combo.hits += 2;
-                    combo.timer = 2.0;
-                    info!("Combo: {}!", combo.hits);
-                }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -224,7 +235,10 @@ impl ActionTrait for DodgeAction {
                 pos.x += self.direction.0 * dodge_distance;
                 pos.y += self.direction.1 * dodge_distance;
                 iframes.0 = 0.3; // 0.3s of invincibility
-                info!("Dodge! Position: ({:.1}, {:.1}), I-frames active!", pos.x, pos.y);
+                info!(
+                    "Dodge! Position: ({:.1}, {:.1}), I-frames active!",
+                    pos.x, pos.y
+                );
             }
         })
     }
@@ -244,48 +258,55 @@ impl ActionTrait for SpecialAttackAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut params: ParamSet<(
-            Query<&Position, With<Player>>,
-            Query<(&Position, &mut Health), With<Enemy>>,
-            Query<&mut ComboCounter>,
-        )>| {
-            // Get player position first (scope limits borrow)
-            let (player_x, player_y) = {
-                let p0 = params.p0();
-                let Ok(pos) = p0.single() else { return; };
-                (pos.x, pos.y)
-            };
-            
-            let aoe_range = 4.0;
-            
-            // Damage enemies (scope for p1 borrow)
-            let hit_count = {
-                let mut hit_count = 0i32;
-                for (enemy_pos, mut health) in params.p1().iter_mut() {
-                    let dx = enemy_pos.x - player_x;
-                    let dy = enemy_pos.y - player_y;
-                    let distance = (dx * dx + dy * dy).sqrt();
-                    
-                    if distance <= aoe_range {
-                        let damage = 25;
-                        health.0 -= damage;
-                        hit_count += 1;
+        ActionSystem::new(
+            move |mut params: ParamSet<(
+                Query<&Position, With<Player>>,
+                Query<(&Position, &mut Health), With<Enemy>>,
+                Query<&mut ComboCounter>,
+            )>| {
+                // Get player position first (scope limits borrow)
+                let (player_x, player_y) = {
+                    let p0 = params.p0();
+                    let Ok(pos) = p0.single() else {
+                        return;
+                    };
+                    (pos.x, pos.y)
+                };
+
+                let aoe_range = 4.0;
+
+                // Damage enemies (scope for p1 borrow)
+                let hit_count = {
+                    let mut hit_count = 0i32;
+                    for (enemy_pos, mut health) in params.p1().iter_mut() {
+                        let dx = enemy_pos.x - player_x;
+                        let dy = enemy_pos.y - player_y;
+                        let distance = (dx * dx + dy * dy).sqrt();
+
+                        if distance <= aoe_range {
+                            let damage = 25;
+                            health.0 -= damage;
+                            hit_count += 1;
+                        }
+                    }
+                    hit_count
+                };
+
+                // Update combo (p2 access after p1 borrow dropped)
+                if hit_count > 0 {
+                    info!(
+                        "SPECIAL ATTACK! Hit {} enemies for 25 damage each!",
+                        hit_count
+                    );
+
+                    if let Ok(mut combo) = params.p2().get_mut(self.attacker) {
+                        combo.hits += hit_count * 3;
+                        combo.timer = 3.0;
+                        info!("Combo: {}!", combo.hits);
                     }
                 }
-                hit_count
-            };
-            
-            // Update combo (p2 access after p1 borrow dropped)
-            if hit_count > 0 {
-                info!("SPECIAL ATTACK! Hit {} enemies for 25 damage each!", hit_count);
-                
-                if let Ok(mut combo) = params.p2().get_mut(self.attacker) {
-                    combo.hits += hit_count * 3;
-                    combo.timer = 3.0;
-                    info!("Combo: {}!", combo.hits);
-                }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -293,20 +314,26 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(RealTimeGenre::default()))
-        .add_plugins(GenrePlugin(bevy_quickstart_genre::action::ActionGenre::default()))
-        .add_systems(Startup, setup)
-        .add_systems(Update, (
-            // Chain all systems that access player components (ComboCounter, IFrames, cooldowns)
-            // to avoid query conflicts
-            (
-                player_input_system,
-                tick_cooldowns_system,
-                combo_decay_system,
-                iframes_decay_system,
-                enemy_ai_system,
-            ).chain(),
-            check_game_state_system,
+        .add_plugins(GenrePlugin(
+            bevy_quickstart_genre::action::ActionGenre::default(),
         ))
+        .add_systems(Startup, setup)
+        .add_systems(
+            Update,
+            (
+                // Chain all systems that access player components (ComboCounter, IFrames, cooldowns)
+                // to avoid query conflicts
+                (
+                    player_input_system,
+                    tick_cooldowns_system,
+                    combo_decay_system,
+                    iframes_decay_system,
+                    enemy_ai_system,
+                )
+                    .chain(),
+                check_game_state_system,
+            ),
+        )
         .run();
 }
 
@@ -332,7 +359,10 @@ fn setup(mut commands: Commands) {
             MaxHealth(100),
             Position { x: 0.0, y: 0.0 },
             Velocity { x: 0.0, y: 0.0 },
-            ComboCounter { hits: 0, timer: 0.0 },
+            ComboCounter {
+                hits: 0,
+                timer: 0.0,
+            },
             IFrames(0.0),
             LightAttackCooldown(Cooldown::ready()),
             HeavyAttackCooldown(Cooldown::ready()),
@@ -346,7 +376,7 @@ fn setup(mut commands: Commands) {
         let angle = (i as f32) * std::f32::consts::PI * 0.5;
         let x = angle.cos() * 5.0;
         let y = angle.sin() * 5.0;
-        
+
         commands.spawn((
             Enemy,
             Team(2),
@@ -382,7 +412,7 @@ fn tick_cooldowns_system(
     }
 
     let dt = time.delta_secs() * time_scale.0;
-    
+
     for (mut light, mut heavy, mut dodge, mut special) in query.iter_mut() {
         light.0.tick(dt);
         heavy.0.tick(dt);
@@ -411,11 +441,7 @@ fn combo_decay_system(
     }
 }
 
-fn iframes_decay_system(
-    time: Res<Time>,
-    paused: Res<GamePaused>,
-    mut query: Query<&mut IFrames>,
-) {
+fn iframes_decay_system(time: Res<Time>, paused: Res<GamePaused>, mut query: Query<&mut IFrames>) {
     if paused.0 {
         return;
     }
@@ -432,13 +458,16 @@ fn player_input_system(
     player_entity: Res<PlayerEntity>,
     mut action_queue: ResMut<ActionQueue>,
     mut paused: ResMut<GamePaused>,
-    mut query: Query<(
-        &mut LightAttackCooldown,
-        &mut HeavyAttackCooldown,
-        &mut DodgeCooldown,
-        &mut SpecialCooldown,
-        &ComboCounter,
-    ), With<Player>>,
+    mut query: Query<
+        (
+            &mut LightAttackCooldown,
+            &mut HeavyAttackCooldown,
+            &mut DodgeCooldown,
+            &mut SpecialCooldown,
+            &ComboCounter,
+        ),
+        With<Player>,
+    >,
 ) {
     // Pause toggle
     if keys.just_pressed(KeyCode::KeyP) {
@@ -451,7 +480,8 @@ fn player_input_system(
         return;
     }
 
-    let Ok((mut light_cd, mut heavy_cd, mut dodge_cd, mut special_cd, combo)) = query.single_mut() else {
+    let Ok((mut light_cd, mut heavy_cd, mut dodge_cd, mut special_cd, combo)) = query.single_mut()
+    else {
         return;
     };
 
@@ -487,14 +517,17 @@ fn player_input_system(
             });
             special_cd.0 = Cooldown::new(3.0);
         } else {
-            info!("Special attack on cooldown: {:.1}s", special_cd.0.remaining());
+            info!(
+                "Special attack on cooldown: {:.1}s",
+                special_cd.0.remaining()
+            );
         }
     }
 
     // Dodge - WASD + Space
     if keys.just_pressed(KeyCode::Space) && dodge_cd.0.is_ready() {
         let mut dir: (f32, f32) = (0.0, 0.0);
-        
+
         if keys.pressed(KeyCode::KeyW) {
             dir.1 += 1.0;
         }
@@ -527,7 +560,8 @@ fn player_input_system(
 
     // Status display
     if keys.just_pressed(KeyCode::Tab) {
-        info!("Combo: {} | Light: {:.1}s | Heavy: {:.1}s | Special: {:.1}s | Dodge: {:.1}s",
+        info!(
+            "Combo: {} | Light: {:.1}s | Heavy: {:.1}s | Special: {:.1}s | Dodge: {:.1}s",
             combo.hits,
             light_cd.0.remaining(),
             heavy_cd.0.remaining(),
@@ -560,7 +594,7 @@ fn enemy_ai_system(
         let dx = player_pos.x - enemy_pos.x;
         let dy = player_pos.y - enemy_pos.y;
         let distance = (dx * dx + dy * dy).sqrt();
-        
+
         if distance > attack_range {
             let nx = dx / distance;
             let ny = dy / distance;

@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use bevy_quickstart_genre::core::GenrePlugin;
 use bevy_quickstart_genre::subgenre::idle::{
-    IdleGenerator, IdleGenre, IdlePassiveIncome, IdleUpgrades, IdleCurrencyStore, Prestige,
+    IdleCurrencyStore, IdleGenerator, IdleGenre, IdlePassiveIncome, IdleUpgrades, Prestige,
     PrestigeRequest,
 };
 
@@ -164,7 +164,10 @@ fn keyboard_system(
     if keys.just_pressed(KeyCode::KeyO) {
         info!(
             "Wallet: {:.2} | Prestige: {} | Upgrades: {} | Click: {:.2}",
-            wallet.balance(&"gold".to_string()), prestige.0, upgrades.count, click_power.0
+            wallet.balance(&"gold".to_string()),
+            prestige.0,
+            upgrades.count,
+            click_power.0
         );
     }
 }
@@ -229,7 +232,9 @@ fn status_text_system(
         };
         text.0 = format!(
             "Wallet: {:.2}{} | Upgrades: {}",
-            wallet.balance(&"gold".to_string()), prestige_part, upgrades.count
+            wallet.balance(&"gold".to_string()),
+            prestige_part,
+            upgrades.count
         );
     }
 }

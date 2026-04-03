@@ -1,8 +1,8 @@
+use crate::core::{ActionPoints, ActionQueue, Genre, Initiative, InitiativeOrder};
 use bevy::prelude::*;
-use crate::core::{Genre, InitiativeOrder, ActionQueue, ActionPoints, Initiative};
 
 pub mod prelude {
-    pub use super::{TurnCounter, TurnStartEvent, TurnEndEvent, ActiveTurn, TurnManager};
+    pub use super::{ActiveTurn, TurnCounter, TurnEndEvent, TurnManager, TurnStartEvent};
 }
 
 #[derive(Default, Resource)]
@@ -63,14 +63,35 @@ impl Genre for TurnManager {
             .init_resource::<InitiativeOrder>()
             .init_resource::<ActionQueue>()
             .init_resource::<ActiveTurn>()
-            .add_systems(Update, rebuild_initiative_system.in_set(TurnSystems::RebuildInitiative))
-            .add_systems(Update, turn_start_system.in_set(TurnSystems::TurnStart).after(TurnSystems::RebuildInitiative))
-            .add_systems(Update, process_action_queue_system.in_set(TurnSystems::ProcessActionQueue).after(TurnSystems::TurnStart))
-            .add_systems(Update, turn_end_system.in_set(TurnSystems::TurnEnd).after(TurnSystems::ProcessActionQueue));
+            .add_systems(
+                Update,
+                rebuild_initiative_system.in_set(TurnSystems::RebuildInitiative),
+            )
+            .add_systems(
+                Update,
+                turn_start_system
+                    .in_set(TurnSystems::TurnStart)
+                    .after(TurnSystems::RebuildInitiative),
+            )
+            .add_systems(
+                Update,
+                process_action_queue_system
+                    .in_set(TurnSystems::ProcessActionQueue)
+                    .after(TurnSystems::TurnStart),
+            )
+            .add_systems(
+                Update,
+                turn_end_system
+                    .in_set(TurnSystems::TurnEnd)
+                    .after(TurnSystems::ProcessActionQueue),
+            );
     }
 }
 
-fn rebuild_initiative_system(mut order: ResMut<InitiativeOrder>, query: Query<(Entity, &Initiative)>) {
+fn rebuild_initiative_system(
+    mut order: ResMut<InitiativeOrder>,
+    query: Query<(Entity, &Initiative)>,
+) {
     // Only rebuild initiative order when needed (e.g., first frame or after order becomes empty).
     // Rebuilding every frame would prevent the turn order from rotating.
     if order.is_empty() {
@@ -112,7 +133,10 @@ fn turn_start_system(
         turn_counter.advance();
         while action_queue.pop().is_some() {}
         active_turn.0 = Some(entity);
-        commands.trigger(TurnStartEvent { turn: turn_counter.current, entity });
+        commands.trigger(TurnStartEvent {
+            turn: turn_counter.current,
+            entity,
+        });
     }
 }
 
@@ -125,12 +149,12 @@ fn process_action_queue_system(world: &mut World) {
             actions_to_process.push(action);
         }
     }
-    
+
     // Process each action with world access
     for mut action_entry in actions_to_process {
         let actor_entity = action_entry.actor();
         let action_cost = action_entry.cost();
-        
+
         // Check and deduct AP
         let has_enough_ap = {
             let mut query = world.query::<&mut ActionPoints>();
@@ -139,18 +163,24 @@ fn process_action_queue_system(world: &mut World) {
                     ap.0 -= action_cost;
                     true
                 } else {
-                    info!("Not enough AP for action (need {}, have {})", action_cost, ap.0);
+                    info!(
+                        "Not enough AP for action (need {}, have {})",
+                        action_cost, ap.0
+                    );
                     false
                 }
             } else {
                 false
             }
         };
-        
+
         if has_enough_ap {
             // Run the action's system with exclusive world access
             action_entry.run(world);
-            info!("Processed action (cost: {}) for entity {:?}", action_cost, actor_entity);
+            info!(
+                "Processed action (cost: {}) for entity {:?}",
+                action_cost, actor_entity
+            );
         }
     }
 }
@@ -166,7 +196,10 @@ fn turn_end_system(
         if let Ok(ap) = query.get(entity) {
             if ap.0 <= 0 {
                 // End turn: emit event, push entity back to order
-                commands.trigger(TurnEndEvent { turn: turn_counter.current, entity });
+                commands.trigger(TurnEndEvent {
+                    turn: turn_counter.current,
+                    entity,
+                });
                 order.pop_front();
                 order.push_back(entity);
                 // Clear active turn so next entity's turn can start
@@ -194,7 +227,10 @@ mod tests {
             cnt.0 += 1;
         });
         // Spawn an entity with Initiative and ActionPoints
-        let entity = app.world_mut().spawn((Initiative(10.0), ActionPoints(3))).id();
+        let entity = app
+            .world_mut()
+            .spawn((Initiative(10.0), ActionPoints(3)))
+            .id();
         app.add_systems(Startup, move |mut commands: Commands| {
             commands.trigger(TurnStartEvent { turn: 0, entity });
         });
@@ -204,7 +240,14 @@ mod tests {
         }
 
         let cnt = app.world().get_resource::<ReceivedCount>().unwrap();
-        assert!(cnt.0 > 0, "{}", format!("expected at least one TurnStartEvent to be received, got {}", cnt.0));
+        assert!(
+            cnt.0 > 0,
+            "{}",
+            format!(
+                "expected at least one TurnStartEvent to be received, got {}",
+                cnt.0
+            )
+        );
         eprintln!("Received {} TurnStartEvents", cnt.0);
     }
-} 
+}

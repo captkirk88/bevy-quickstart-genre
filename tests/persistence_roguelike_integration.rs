@@ -6,8 +6,10 @@ use tempfile::tempdir;
 #[test]
 fn roguelike_persistence_init_and_roundtrip() {
     use bevy::prelude::*;
-    use bevy_quickstart_genre::roguelike::{ProcGenSeed, LootTable, LootEntry};
-    use bevy_quickstart_genre::persistence::{init_fallback_persistent_resource_with_path, load_json_from_file};
+    use bevy_quickstart_genre::persistence::{
+        init_fallback_persistent_resource_with_path, load_json_from_file,
+    };
+    use bevy_quickstart_genre::roguelike::{LootEntry, LootTable, ProcGenSeed};
 
     let tmp = tempdir().unwrap();
     let dir = tmp.path();
@@ -21,7 +23,10 @@ fn roguelike_persistence_init_and_roundtrip() {
 
     // 2) Mutate resources and save via update
     app.world_mut().resource_mut::<ProcGenSeed>().0 = 424242;
-    app.world_mut().resource_mut::<LootTable>().entries.push(LootEntry::legendary("unique_sword"));
+    app.world_mut()
+        .resource_mut::<LootTable>()
+        .entries
+        .push(LootEntry::legendary("unique_sword"));
     app.update(); // save-on-change should persist
 
     // 3) Read files directly and assert values were persisted
@@ -29,7 +34,12 @@ fn roguelike_persistence_init_and_roundtrip() {
     assert_eq!(loaded_seed.0, 424242);
 
     let loaded_table: LootTable = load_json_from_file(&dir.join("loot_table.json")).unwrap();
-    assert!(loaded_table.entries.iter().any(|e| e.item_id == "unique_sword"));
+    assert!(
+        loaded_table
+            .entries
+            .iter()
+            .any(|e| e.item_id == "unique_sword")
+    );
 
     // 4) New app should load persisted values on init
     let mut app2 = App::new();

@@ -18,9 +18,15 @@ fn action_queue_runs_and_applies_deferred_changes() {
     }
 
     impl ActionTrait for IncAction {
-        fn actor(&self) -> Entity { self.actor }
-        fn cost(&self) -> i32 { 0 }
-        fn description(&self) -> &str { "Inc" }
+        fn actor(&self) -> Entity {
+            self.actor
+        }
+        fn cost(&self) -> i32 {
+            0
+        }
+        fn description(&self) -> &str {
+            "Inc"
+        }
         fn system(self) -> ActionSystem {
             ActionSystem::new(move |mut counter: ResMut<Counter>| {
                 counter.0 += 1;
@@ -28,7 +34,9 @@ fn action_queue_runs_and_applies_deferred_changes() {
         }
     }
 
-    app.world_mut().resource_mut::<ActionQueue>().push(IncAction { actor });
+    app.world_mut()
+        .resource_mut::<ActionQueue>()
+        .push(IncAction { actor });
     let mut entry = app.world_mut().resource_mut::<ActionQueue>().pop().unwrap();
 
     // Run the action synchronously for deterministic test
@@ -49,9 +57,15 @@ fn skill_queue_runs_and_applies_deferred_changes() {
     struct IncSkill;
 
     impl SkillTrait for IncSkill {
-        fn cost(&self) -> i32 { 0 }
-        fn cooldown(&self) -> f32 { 0.0 }
-        fn description(&self) -> &str { "IncSkill" }
+        fn cost(&self) -> i32 {
+            0
+        }
+        fn cooldown(&self) -> f32 {
+            0.0
+        }
+        fn description(&self) -> &str {
+            "IncSkill"
+        }
         fn system(&self, _actor: Entity) -> SkillSystem {
             SkillSystem::new(move |mut counter: ResMut<Counter>| {
                 counter.0 += 1;
@@ -87,9 +101,15 @@ fn persistent_skill_not_removed_after_run() {
     struct PersistentIncSkill;
 
     impl SkillTrait for PersistentIncSkill {
-        fn cost(&self) -> i32 { 0 }
-        fn cooldown(&self) -> f32 { 0.0 }
-        fn description(&self) -> &str { "PersistentInc" }
+        fn cost(&self) -> i32 {
+            0
+        }
+        fn cooldown(&self) -> f32 {
+            0.0
+        }
+        fn description(&self) -> &str {
+            "PersistentInc"
+        }
         fn system(&self, _actor: Entity) -> SkillSystem {
             SkillSystem::new(move |mut counter: ResMut<Counter>| {
                 counter.0 += 1;

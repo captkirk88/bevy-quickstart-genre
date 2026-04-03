@@ -16,11 +16,12 @@ enum MyChapters {
 fn main() {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins)
-    .add_plugins(GenrePlugin(AdventureGenre::<MyChapters>::default()))
-    .add_systems(Startup, setup)
-    .add_observer(|_chapter_event: On<ChapterStartEvent<MyChapters>>| {
-        // trivial hook for demo
-    }).run();
+        .add_plugins(GenrePlugin(AdventureGenre::<MyChapters>::default()))
+        .add_systems(Startup, setup)
+        .add_observer(|_chapter_event: On<ChapterStartEvent<MyChapters>>| {
+            // trivial hook for demo
+        })
+        .run();
 }
 
 fn setup(mut req: ResMut<ChapterRequest<MyChapters>>) {

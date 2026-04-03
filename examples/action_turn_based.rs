@@ -6,8 +6,8 @@
 //! Run with: `cargo run --example action_turn_based --features "action turn_based"`
 
 use bevy::prelude::*;
+use bevy_quickstart_genre::subgenre::turn_based::{TurnEndEvent, TurnManager, TurnStartEvent};
 use bevy_quickstart_genre::{core::ActionQueue, prelude::*};
-use bevy_quickstart_genre::subgenre::turn_based::{TurnManager, TurnStartEvent, TurnEndEvent};
 
 #[derive(Component)]
 struct Player;
@@ -72,20 +72,23 @@ impl ActionTrait for LightAttackAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut query: Query<(&mut Health, &mut StaggerBar)>, mut combo: Query<&mut ComboMeter>| {
-            if let Ok((mut health, mut stagger)) = query.get_mut(self.target) {
-                let damage = 5;
-                health.0 -= damage;
-                stagger.current += 10;
-                info!("Light attack! {} damage, stagger +10", damage);
-                
-                // Build combo
-                if let Ok(mut combo) = combo.get_mut(self.attacker) {
-                    combo.0 = (combo.0 + 1).min(10);
-                    info!("Combo: {}", combo.0);
+        ActionSystem::new(
+            move |mut query: Query<(&mut Health, &mut StaggerBar)>,
+                  mut combo: Query<&mut ComboMeter>| {
+                if let Ok((mut health, mut stagger)) = query.get_mut(self.target) {
+                    let damage = 5;
+                    health.0 -= damage;
+                    stagger.current += 10;
+                    info!("Light attack! {} damage, stagger +10", damage);
+
+                    // Build combo
+                    if let Ok(mut combo) = combo.get_mut(self.attacker) {
+                        combo.0 = (combo.0 + 1).min(10);
+                        info!("Combo: {}", combo.0);
+                    }
                 }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -103,30 +106,36 @@ impl ActionTrait for HeavyAttackAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut query: Query<(&mut Health, &mut StaggerBar)>, mut combo: Query<&mut ComboMeter>| {
-            if let Ok((mut health, mut stagger)) = query.get_mut(self.target) {
-                let base_damage = 12;
-                
-                // Bonus damage if enemy is staggered
-                let bonus = if stagger.current >= stagger.max { 8 } else { 0 };
-                let damage = base_damage + bonus;
-                
-                health.0 -= damage;
-                stagger.current += 25;
-                
-                if bonus > 0 {
-                    info!("HEAVY ATTACK on staggered enemy! {} + {} damage!", base_damage, bonus);
-                } else {
-                    info!("Heavy attack! {} damage, stagger +25", damage);
+        ActionSystem::new(
+            move |mut query: Query<(&mut Health, &mut StaggerBar)>,
+                  mut combo: Query<&mut ComboMeter>| {
+                if let Ok((mut health, mut stagger)) = query.get_mut(self.target) {
+                    let base_damage = 12;
+
+                    // Bonus damage if enemy is staggered
+                    let bonus = if stagger.current >= stagger.max { 8 } else { 0 };
+                    let damage = base_damage + bonus;
+
+                    health.0 -= damage;
+                    stagger.current += 25;
+
+                    if bonus > 0 {
+                        info!(
+                            "HEAVY ATTACK on staggered enemy! {} + {} damage!",
+                            base_damage, bonus
+                        );
+                    } else {
+                        info!("Heavy attack! {} damage, stagger +25", damage);
+                    }
+
+                    // Build combo
+                    if let Ok(mut combo) = combo.get_mut(self.attacker) {
+                        combo.0 = (combo.0 + 2).min(10);
+                        info!("Combo: {}", combo.0);
+                    }
                 }
-                
-                // Build combo
-                if let Ok(mut combo) = combo.get_mut(self.attacker) {
-                    combo.0 = (combo.0 + 2).min(10);
-                    info!("Combo: {}", combo.0);
-                }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -168,21 +177,24 @@ impl ActionTrait for ComboFinisherAction {
     }
 
     fn system(self) -> ActionSystem {
-        ActionSystem::new(move |mut target_query: Query<(&mut Health, &mut StaggerBar)>, mut combo_query: Query<&mut ComboMeter>| {
-            if let Ok(mut combo) = combo_query.get_mut(self.attacker) {
-                if combo.0 >= 5 {
-                    if let Ok((mut health, mut stagger)) = target_query.get_mut(self.target) {
-                        let damage = combo.0 * 5; // 5 damage per combo point
-                        health.0 -= damage;
-                        stagger.current = 0; // Reset stagger
-                        info!("COMBO FINISHER! {} damage from {} combo!", damage, combo.0);
-                        combo.0 = 0; // Reset combo
+        ActionSystem::new(
+            move |mut target_query: Query<(&mut Health, &mut StaggerBar)>,
+                  mut combo_query: Query<&mut ComboMeter>| {
+                if let Ok(mut combo) = combo_query.get_mut(self.attacker) {
+                    if combo.0 >= 5 {
+                        if let Ok((mut health, mut stagger)) = target_query.get_mut(self.target) {
+                            let damage = combo.0 * 5; // 5 damage per combo point
+                            health.0 -= damage;
+                            stagger.current = 0; // Reset stagger
+                            info!("COMBO FINISHER! {} damage from {} combo!", damage, combo.0);
+                            combo.0 = 0; // Reset combo
+                        }
+                    } else {
+                        info!("Not enough combo! Need 5, have {}", combo.0);
                     }
-                } else {
-                    info!("Not enough combo! Need 5, have {}", combo.0);
                 }
-            }
-        })
+            },
+        )
     }
 }
 
@@ -190,7 +202,9 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(GenrePlugin(TurnManager::default()))
-        .add_plugins(GenrePlugin(bevy_quickstart_genre::action::ActionGenre::default()))
+        .add_plugins(GenrePlugin(
+            bevy_quickstart_genre::action::ActionGenre::default(),
+        ))
         .add_systems(Startup, setup)
         .add_observer(on_turn_start)
         .add_observer(on_turn_end)
@@ -217,7 +231,10 @@ fn setup(mut commands: Commands) {
             Initiative(10.0),
             ActionPoints(3),
             ComboMeter(0),
-            StaggerBar { current: 0, max: 50 },
+            StaggerBar {
+                current: 0,
+                max: 50,
+            },
         ))
         .id();
 
@@ -231,7 +248,10 @@ fn setup(mut commands: Commands) {
             Initiative(8.0),
             ActionPoints(2),
             ComboMeter(0),
-            StaggerBar { current: 0, max: 50 },
+            StaggerBar {
+                current: 0,
+                max: 50,
+            },
         ))
         .id();
 

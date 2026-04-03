@@ -47,8 +47,9 @@ bevy_pkv = { version = "0.15", optional = true }
 # `core` is small and enabled by default.
 default = ["core"]
 core = []
+quest = ["core", "serde", "serde_json"]
 # Genre modules (optional; depend on `core`)
-rpg = ["core"]
+rpg = ["core", "quest"]
 strategy = ["core"]
 action = ["core"]
 # New genre features
@@ -164,5 +165,11 @@ name = "mystery_demo"
 path = "examples/mystery_demo.rs"
 required-features = ["mystery"]
 
+[[example]]
+name = "quest_demo"
+path = "examples/quest_demo.rs"
+required-features = ["quest"]
+
 [dev-dependencies]
+bevy = "0.18"
 tempfile = "3.25"

@@ -8,27 +8,32 @@ mod dice;
 pub use dice::Dice;
 
 pub mod prelude {
-    pub use super::{QueuedAction, ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder, Team, SkillSystem, SkillTrait, Skills, dice::Dice};
+    pub use super::{
+        ActionPoints, ActionSystem, ActionTrait, Genre, GenrePlugin, Initiative, InitiativeOrder,
+        QueuedAction, SkillSystem, SkillTrait, Skills, Team, dice::Dice,
+    };
 
     // Visibility API is commonly useful across genres (strategy, roguelike).
     pub use super::visibility::{FogOfWar, TileVisibility};
 
+    #[cfg(feature = "action")]
+    pub use super::system_params::Action;
+    #[cfg(feature = "adventure")]
+    pub use super::system_params::Adventure;
+    #[cfg(feature = "automation")]
+    pub use super::system_params::Automation;
+    #[cfg(feature = "idle")]
+    pub use super::system_params::Idle;
+    #[cfg(feature = "mystery")]
+    pub use super::system_params::Mystery;
+    #[cfg(feature = "quest")]
+    pub use super::system_params::Quest;
+    #[cfg(feature = "roguelike")]
+    pub use super::system_params::Roguelike;
     #[cfg(feature = "rpg")]
     pub use super::system_params::Rpg;
     #[cfg(feature = "strategy")]
     pub use super::system_params::Strategy;
-    #[cfg(feature = "automation")]
-    pub use super::system_params::Automation;
-    #[cfg(feature = "mystery")]
-    pub use super::system_params::Mystery;
-    #[cfg(feature = "roguelike")]
-    pub use super::system_params::Roguelike;
-    #[cfg(feature = "adventure")]
-    pub use super::system_params::Adventure;
-    #[cfg(feature = "action")]
-    pub use super::system_params::Action;
-    #[cfg(feature = "idle")]
-    pub use super::system_params::Idle;
 }
 
 pub mod system_params;
@@ -37,23 +42,24 @@ pub mod system_params;
 // genres can reuse them (strategy, roguelike, etc.).
 pub mod visibility;
 
-
+#[cfg(feature = "action")]
+pub use system_params::Action;
+#[cfg(feature = "adventure")]
+pub use system_params::Adventure;
+#[cfg(feature = "automation")]
+pub use system_params::Automation;
+#[cfg(feature = "idle")]
+pub use system_params::Idle;
+#[cfg(feature = "mystery")]
+pub use system_params::Mystery;
+#[cfg(feature = "quest")]
+pub use system_params::Quest;
+#[cfg(feature = "roguelike")]
+pub use system_params::Roguelike;
 #[cfg(feature = "rpg")]
 pub use system_params::Rpg;
 #[cfg(feature = "strategy")]
 pub use system_params::Strategy;
-#[cfg(feature = "automation")]
-pub use system_params::Automation;
-#[cfg(feature = "mystery")]
-pub use system_params::Mystery;
-#[cfg(feature = "roguelike")]
-pub use system_params::Roguelike;
-#[cfg(feature = "adventure")]
-pub use system_params::Adventure;
-#[cfg(feature = "action")]
-pub use system_params::Action;
-#[cfg(feature = "idle")]
-pub use system_params::Idle;
 
 /// A lightweight marker for game "teams" or factions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Component)]
@@ -153,7 +159,7 @@ pub trait Genre: Send + Sync + 'static {
 /// Adapter to make any `Genre` implement Bevy's `Plugin` so it can be added to `App`.
 pub struct GenrePlugin<T: Genre>(pub T);
 
-impl <T: Genre + Default> Default for GenrePlugin<T> {
+impl<T: Genre + Default> Default for GenrePlugin<T> {
     fn default() -> Self {
         Self(T::default())
     }
@@ -174,14 +180,15 @@ impl ActionQueue {
         let ActionSystem(mut sys) = action.system();
         let mut initialized = false;
 
-        let runner: Box<dyn FnMut(&mut World) + Send + Sync> = Box::new(move |world: &mut World| {
-            if !initialized {
-                sys.initialize(world);
-                initialized = true;
-            }
-            let _ = sys.run((), world);
-            sys.apply_deferred(world);
-        });
+        let runner: Box<dyn FnMut(&mut World) + Send + Sync> =
+            Box::new(move |world: &mut World| {
+                if !initialized {
+                    sys.initialize(world);
+                    initialized = true;
+                }
+                let _ = sys.run((), world);
+                sys.apply_deferred(world);
+            });
 
         self.actions.push_back(ActionEntry {
             actor,
@@ -190,7 +197,7 @@ impl ActionQueue {
             runner,
         });
     }
-    
+
     pub fn pop(&mut self) -> Option<ActionEntry> {
         self.actions.pop_front()
     }
@@ -208,7 +215,7 @@ impl ActionEntry {
     pub fn actor(&self) -> Entity {
         self.actor
     }
-    
+
     pub fn cost(&self) -> i32 {
         self.cost
     }
@@ -216,7 +223,7 @@ impl ActionEntry {
     pub fn description(&self) -> &str {
         &self.description
     }
-    
+
     pub fn run(&mut self, world: &mut World) {
         (self.runner)(world);
     }
@@ -256,7 +263,9 @@ pub trait SkillTrait: Send + Sync {
     /// The mana/cost of the skill.
     fn cost(&self) -> i32;
     /// Optional cooldown in seconds for this skill.
-    fn cooldown(&self) -> f32 { 0.0 }
+    fn cooldown(&self) -> f32 {
+        0.0
+    }
     /// Human-readable description of the skill.
     fn description(&self) -> &str;
 
@@ -280,7 +289,10 @@ pub struct SkillEntry {
 
 impl SkillEntry {
     pub fn new<S: SkillTrait + Send + Sync + 'static>(skill: S, persistent: bool) -> Self {
-        Self { skill: Box::new(skill), persistent }
+        Self {
+            skill: Box::new(skill),
+            persistent,
+        }
     }
 }
 
@@ -315,7 +327,7 @@ impl Skills {
     pub fn len(&self) -> usize {
         self.0.len()
     }
-} 
+}
 
 /// Process one skill per entity per frame. For each entity that has a `Skills` component
 /// pop the next skill (FIFO) and execute it using the entity as the `actor`.
@@ -339,7 +351,7 @@ pub fn process_skill_queue_system(world: &mut World) {
         sys.apply_deferred(world);
         debug!("Skill executed for entity {:?}", entity);
     }
-} 
+}
 
 /// Initiative value for ordering actors in initiative-based systems.
 #[derive(Debug, Clone, Copy, Component, Default)]
@@ -394,7 +406,10 @@ impl Genre for InitiativeManager {
     }
 }
 
-fn rebuild_initiative_system(mut order: ResMut<InitiativeOrder>, query: Query<(Entity, &Initiative)>) {
+fn rebuild_initiative_system(
+    mut order: ResMut<InitiativeOrder>,
+    query: Query<(Entity, &Initiative)>,
+) {
     order.rebuild(query);
 }
 
@@ -446,7 +461,8 @@ mod tests {
 
         // Create entities: caster (with Skills) and target
         let caster = app.world_mut().spawn((Team(1), Skills::default())).id();
-        #[derive(Component)] struct TestHealth(i32);
+        #[derive(Component)]
+        struct TestHealth(i32);
         let target = app.world_mut().spawn((TestHealth(50_i32),)).id();
 
         // Define a simple skill struct (does not store the actor)
@@ -455,8 +471,12 @@ mod tests {
         }
 
         impl SkillTrait for FireballSkill {
-            fn cost(&self) -> i32 { 5 }
-            fn description(&self) -> &str { "Fireball" }
+            fn cost(&self) -> i32 {
+                5
+            }
+            fn description(&self) -> &str {
+                "Fireball"
+            }
             fn system(&self, _actor: Entity) -> SkillSystem {
                 let target = self.target;
                 SkillSystem::new(move |mut query: Query<&mut TestHealth>| {
@@ -470,7 +490,9 @@ mod tests {
         // Enqueue a one-shot usage onto the caster's Skills component
         {
             let mut em = app.world_mut().entity_mut(caster);
-            em.get_mut::<Skills>().unwrap().push_temp(FireballSkill { target });
+            em.get_mut::<Skills>()
+                .unwrap()
+                .push_temp(FireballSkill { target });
         }
 
         // Run the process system once (consumes one-shot usages)

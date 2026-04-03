@@ -1,9 +1,9 @@
-use bevy::prelude::*;
 use crate::core::Genre;
+use bevy::prelude::*;
 use std::collections::HashSet;
 
 pub mod prelude {
-    pub use super::{MysteryGenre, Clue, ClueDiscoveredEvent, Discovered, ClueSpec, MysteryState};
+    pub use super::{Clue, ClueDiscoveredEvent, ClueSpec, Discovered, MysteryGenre, MysteryState};
 }
 
 /// Marker component for entities that have been discovered.
@@ -30,14 +30,18 @@ where
     T: ToString + Clone + Eq + std::hash::Hash + Send + Sync + Default + 'static,
 {
     type Id = T;
-    fn id(&self) -> Self::Id { self.id.clone() }
+    fn id(&self) -> Self::Id {
+        self.id.clone()
+    }
 }
 
 impl<T> Default for Clue<T>
 where
     T: Default + ToString + Clone + Eq + std::hash::Hash + Send + Sync + 'static,
 {
-    fn default() -> Self { Self { id: T::default() } }
+    fn default() -> Self {
+        Self { id: T::default() }
+    }
 }
 
 /// Tracks which clues have been discovered by the player.
@@ -54,13 +58,19 @@ where
     T: Eq + std::hash::Hash + Clone + Send + Sync + 'static,
 {
     /// Check if a clue has been discovered.
-    pub fn is_discovered(&self, id: &T) -> bool { self.discovered.contains(id) }
+    pub fn is_discovered(&self, id: &T) -> bool {
+        self.discovered.contains(id)
+    }
 
     /// Mark a clue as discovered.
-    pub fn discover(&mut self, id: T) -> bool { self.discovered.insert(id) }
+    pub fn discover(&mut self, id: T) -> bool {
+        self.discovered.insert(id)
+    }
 
     /// Get the count of discovered clues.
-    pub fn discovered_count(&self) -> usize { self.discovered.len() }
+    pub fn discovered_count(&self) -> usize {
+        self.discovered.len()
+    }
 }
 
 /// Event emitted when a clue is discovered.
@@ -79,7 +89,11 @@ pub struct MysteryGenre<C: ClueSpec = Clue> {
 }
 
 impl<C: ClueSpec> Default for MysteryGenre<C> {
-    fn default() -> Self { Self { _marker: std::marker::PhantomData } }
+    fn default() -> Self {
+        Self {
+            _marker: std::marker::PhantomData,
+        }
+    }
 }
 
 impl<C> Genre for MysteryGenre<C>
@@ -121,11 +135,15 @@ mod tests {
     #[test]
     fn custom_clue_type() {
         #[derive(Component, Clone)]
-        struct NumericClue { id: u32 }
+        struct NumericClue {
+            id: u32,
+        }
 
         impl ClueSpec for NumericClue {
             type Id = u32;
-            fn id(&self) -> Self::Id { self.id }
+            fn id(&self) -> Self::Id {
+                self.id
+            }
         }
 
         let mut app = App::new();
@@ -145,9 +163,15 @@ mod tests {
         app.add_plugins(MinimalPlugins);
         app.add_plugins(GenrePlugin(MysteryGenre::<Clue>::default()));
 
-        app.world_mut().spawn(Clue { id: "c1".to_string() });
-        app.world_mut().spawn(Clue { id: "c2".to_string() });
-        app.world_mut().spawn(Clue { id: "c3".to_string() });
+        app.world_mut().spawn(Clue {
+            id: "c1".to_string(),
+        });
+        app.world_mut().spawn(Clue {
+            id: "c2".to_string(),
+        });
+        app.world_mut().spawn(Clue {
+            id: "c3".to_string(),
+        });
 
         app.update();
 

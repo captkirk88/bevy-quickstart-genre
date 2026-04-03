@@ -6,8 +6,10 @@
 
 use bevy::prelude::*;
 use bevy_quickstart_genre::prelude::*;
-use bevy_quickstart_genre::rpg::{Health, MaxHealth, Mana, MaxMana, Experience, Level, StatusEffects};
-use bevy_quickstart_genre::subgenre::real_time::{Cooldown, RealTimeGenre, TimeScale, GamePaused};
+use bevy_quickstart_genre::rpg::{
+    Experience, Health, Level, Mana, MaxHealth, MaxMana, StatusEffects,
+};
+use bevy_quickstart_genre::subgenre::real_time::{Cooldown, GamePaused, RealTimeGenre, TimeScale};
 
 #[derive(Component)]
 struct Player;
@@ -17,7 +19,6 @@ struct Enemy;
 
 #[derive(Component)]
 struct DisplayName(String);
-
 
 /// Ability component - represents a usable skill
 #[derive(Component)]
@@ -33,13 +34,16 @@ fn main() {
         .add_plugins(GenrePlugin::<RealTimeGenre>::default())
         .add_plugins(GenrePlugin::<bevy_quickstart_genre::rpg::RpgGenre>::default())
         .add_systems(Startup, setup)
-        .add_systems(Update, (
-            player_input_system,
-            enemy_ai_system,
-            display_status_system,
-            // Process queued skills (entity-bound `Skills` component)
-            bevy_quickstart_genre::core::process_skill_queue_system,
-        ))
+        .add_systems(
+            Update,
+            (
+                player_input_system,
+                enemy_ai_system,
+                display_status_system,
+                // Process queued skills (entity-bound `Skills` component)
+                bevy_quickstart_genre::core::process_skill_queue_system,
+            ),
+        )
         .run();
 }
 
@@ -161,7 +165,10 @@ fn player_input_system(
                         ability.name, ability.damage, enemy_health.0
                     );
                 } else if !cooldown.is_ready() {
-                    info!("{} on cooldown ({:.1}s remaining)", ability.name, cooldown.remaining);
+                    info!(
+                        "{} on cooldown ({:.1}s remaining)",
+                        ability.name, cooldown.remaining
+                    );
                 } else {
                     info!("Not enough mana for {}!", ability.name);
                 }
@@ -171,35 +178,43 @@ fn player_input_system(
 
     // Ability 2: Fireball -- enqueue as a Skill handled by the SkillQueue
     if keys.just_pressed(KeyCode::Digit2) {
-            // Define Fireball skill (actor supplied by owning entity's `Skills` component)
+        // Define Fireball skill (actor supplied by owning entity's `Skills` component)
         struct FireballSkill {
             target: Entity,
         }
         impl SkillTrait for FireballSkill {
-            fn cost(&self) -> i32 { 10 }
-            fn description(&self) -> &str { "Fireball" }
+            fn cost(&self) -> i32 {
+                10
+            }
+            fn description(&self) -> &str {
+                "Fireball"
+            }
             fn system(&self, actor: Entity) -> SkillSystem {
                 let target = self.target;
-                SkillSystem::new(move |mut mana_q: Query<&mut Mana>, mut health_q: Query<&mut Health>| {
-                    if let Ok(mut man) = mana_q.get_mut(actor) {
-                        if man.0 >= 10 {
-                            man.0 -= 10;
-                            if let Ok(mut h) = health_q.get_mut(target) {
-                                h.0 -= 15;
-                                info!("Player casts Fireball! Enemy HP: {}", h.0);
+                SkillSystem::new(
+                    move |mut mana_q: Query<&mut Mana>, mut health_q: Query<&mut Health>| {
+                        if let Ok(mut man) = mana_q.get_mut(actor) {
+                            if man.0 >= 10 {
+                                man.0 -= 10;
+                                if let Ok(mut h) = health_q.get_mut(target) {
+                                    h.0 -= 15;
+                                    info!("Player casts Fireball! Enemy HP: {}", h.0);
+                                }
+                            } else {
+                                info!("Not enough mana for Fireball!");
                             }
-                        } else {
-                            info!("Not enough mana for Fireball!");
                         }
-                    }
-                })
+                    },
+                )
             }
         }
 
         // Push onto the player's Skills component
         if let Ok(mut skills) = player_skills.get_mut(player_entity.0) {
             // Enqueue a one-shot usage (won't remove the player's persistent abilities)
-            skills.push_temp(FireballSkill { target: enemy_entity });
+            skills.push_temp(FireballSkill {
+                target: enemy_entity,
+            });
         } else {
             warn!("Player entity missing `Skills` component");
         }

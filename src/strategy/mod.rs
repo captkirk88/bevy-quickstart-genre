@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::core::Genre;
+use bevy::prelude::*;
 
 pub mod prelude {
     pub use super::{StrategyGenre, StrategyResource, Territory};
@@ -20,20 +20,31 @@ where
     R: Clone + PartialEq + Eq + std::fmt::Debug + Send + Sync + 'static,
 {
     pub fn new(resource_type: R, amount: i64) -> Self {
-        Self { resource_type, amount, capacity: None, per_turn_income: 0 }
+        Self {
+            resource_type,
+            amount,
+            capacity: None,
+            per_turn_income: 0,
+        }
     }
 
-    pub fn with_capacity(mut self, capacity: i64) -> Self { self.capacity = Some(capacity); self }
-    pub fn with_income(mut self, income: i64) -> Self { self.per_turn_income = income; self }
+    pub fn with_capacity(mut self, capacity: i64) -> Self {
+        self.capacity = Some(capacity);
+        self
+    }
+    pub fn with_income(mut self, income: i64) -> Self {
+        self.per_turn_income = income;
+        self
+    }
 
     /// Apply per-turn income, respecting capacity limits.
     pub fn tick_income(&mut self) {
         self.amount += self.per_turn_income;
-        if let Some(cap) = self.capacity { self.amount = self.amount.min(cap); }
+        if let Some(cap) = self.capacity {
+            self.amount = self.amount.min(cap);
+        }
     }
 }
-
-
 
 /// Territory control marker.
 #[derive(Debug, Clone, Copy, Component)]
@@ -56,11 +67,21 @@ pub struct StrategyGenre;
 
 // Events for unit lifecycle and combat
 #[derive(Debug, Clone, Event)]
-pub struct UnitCreatedEvent { pub entity: Entity, pub building: Option<Entity> }
+pub struct UnitCreatedEvent {
+    pub entity: Entity,
+    pub building: Option<Entity>,
+}
 #[derive(Debug, Clone, Event)]
-pub struct UnitMovedEvent { pub entity: Entity, pub to: Vec3 }
+pub struct UnitMovedEvent {
+    pub entity: Entity,
+    pub to: Vec3,
+}
 #[derive(Debug, Clone, Event)]
-pub struct UnitAttackedEvent { pub attacker: Entity, pub target: Entity, pub damage: i32 }
+pub struct UnitAttackedEvent {
+    pub attacker: Entity,
+    pub target: Entity,
+    pub damage: i32,
+}
 
 impl Genre for StrategyGenre {
     fn build(&self, app: &mut App) {
@@ -90,7 +111,7 @@ fn update_fog_of_war_system(
     // 1. Reset all Visible tiles to Explored for each team
     // 2. For each unit, mark tiles within sight range as Visible for that unit's team
     // 3. Update render state based on visibility
-} 
+}
 
 // --- Minimal strategy-unit systems (generic, testable) ---
 
@@ -139,7 +160,9 @@ fn strategy_production_system(
         // Use a dynamic per-building timer stored in `ProductionState`.
         // If not present, initialize it to the building's production_time.
         if maybe_state.is_none() {
-            commands.entity(entity).insert(ProductionState { remaining: building.production_time });
+            commands.entity(entity).insert(ProductionState {
+                remaining: building.production_time,
+            });
             continue;
         }
 
@@ -148,22 +171,29 @@ fn strategy_production_system(
 
             if ps.remaining <= 0.0 {
                 // Spawn a unit
-                let new_ent = commands.spawn((
-                    StrategyUnit {
-                        name: building.unit_type.clone(),
-                        speed: 5.0,
-                        attack_damage: 5,
-                        attack_range: 1.5,
-                    },
-                    Health(30),
-                    crate::core::Team(0),
-                    Transform::default(),
-                )).id();
+                let new_ent = commands
+                    .spawn((
+                        StrategyUnit {
+                            name: building.unit_type.clone(),
+                            speed: 5.0,
+                            attack_damage: 5,
+                            attack_range: 1.5,
+                        },
+                        Health(30),
+                        crate::core::Team(0),
+                        Transform::default(),
+                    ))
+                    .id();
 
-                commands.trigger(UnitCreatedEvent { entity: new_ent, building: Some(entity) });
+                commands.trigger(UnitCreatedEvent {
+                    entity: new_ent,
+                    building: Some(entity),
+                });
 
                 // reset timer
-                commands.entity(entity).insert(ProductionState { remaining: building.production_time });
+                commands.entity(entity).insert(ProductionState {
+                    remaining: building.production_time,
+                });
             }
         }
     }
@@ -181,7 +211,10 @@ fn strategy_unit_movement_system(
             let dir = (t.0 - transform.translation).normalize_or_zero();
             transform.translation += dir * unit.speed * dt;
             if transform.translation.distance(t.0) < 0.1 {
-                commands.trigger(UnitMovedEvent { entity, to: transform.translation });
+                commands.trigger(UnitMovedEvent {
+                    entity,
+                    to: transform.translation,
+                });
             }
         }
     }
@@ -203,7 +236,11 @@ fn strategy_combat_system(
     for (attacker, target, damage) in actions {
         if let Ok(mut h) = healths.get_mut(target) {
             h.0 -= damage;
-            commands.trigger(UnitAttackedEvent { attacker, target, damage });
+            commands.trigger(UnitAttackedEvent {
+                attacker,
+                target,
+                damage,
+            });
             if h.0 <= 0 {
                 commands.entity(target).despawn();
             }
@@ -227,9 +264,8 @@ mod tests {
         app.add_plugins(MinimalPlugins);
 
         // spawn a StrategyResource using a custom enum as the ID
-        app.world_mut().spawn((
-            StrategyResource::<ResKind>::new(ResKind::Gold, 10).with_income(2),
-        ));
+        app.world_mut()
+            .spawn((StrategyResource::<ResKind>::new(ResKind::Gold, 10).with_income(2),));
 
         app.add_systems(Update, |mut q: Query<&mut StrategyResource<ResKind>>| {
             for mut r in q.iter_mut() {
@@ -264,4 +300,3 @@ mod tests {
         app.update();
     }
 }
-

@@ -11,6 +11,7 @@ Lightweight Bevy utilities for experimenting with game genres and subgenres.
 - strategy: Strategy-specific utilities (units, buildings, production, movement, combat) (added)
 - action: RTS / action utilities (planned)
 - roguelike: Roguelike helpers (builds on RPG)
+- quest: Cross-genre quest definitions, progress tracking, and checker-driven objectives
 - turn_based: Subgenre plugin providing turn progression
 - real_time: Subgenre mode for real-time games
 
@@ -31,6 +32,7 @@ Enable features when depending on the crate or running examples.
 - `automation_demo` — features: `automation` (automation recipes, transfers, production stats)
 - `mystery_demo` — features: `mystery` (mystery clue discovery and tracking)
 - `adventure_demo` — features: `adventure` (chapter-based progression)
+- `quest_demo` — features: `quest` (checker-driven quest definitions and progress tracking)
 - `bevy_pkv_demo` — features: `persistence bevy_pkv` — `cargo run --example bevy_pkv_demo --features "persistence bevy_pkv"` (demonstrates `PersistencePlugin` + `init_persistent_resource::<T>()`)
 
 To build all examples locally (CI uses a similar check):
@@ -70,3 +72,4 @@ Design notes
 - Each genre is a small `Genre` implementation. The crate exposes `GenrePlugin` to add them to a Bevy `App`.
 - Subgenres like `turn_based` expose small manager plugins and events that genres can optionally hook into.
 - The feature flags allow conditional compilation so projects only pay for what they use.
+- `quest` provides authored `QuestAsset` definitions, saveable `QuestJournalAsset` snapshots, and a `QuestCheckerRegistry` that maps checker ids to Bevy systems using `In<QuestCheckContext>`.

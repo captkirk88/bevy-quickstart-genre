@@ -1,11 +1,11 @@
-use bevy::prelude::*;
 use crate::core::Genre;
+use bevy::prelude::*;
 
 #[cfg(feature = "persistence")]
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 pub mod prelude {
-    pub use super::{RoguelikeGenre, Permadeath, DungeonLevel, ProcGenSeed, LootTable, LootRarity};
+    pub use super::{DungeonLevel, LootRarity, LootTable, Permadeath, ProcGenSeed, RoguelikeGenre};
 }
 
 /// Marker component for entities with permadeath (no respawn).
@@ -80,7 +80,11 @@ pub struct LootEntry<T = String> {
 
 impl<T> LootEntry<T> {
     pub fn new(item_id: T, rarity: LootRarity) -> Self {
-        Self { item_id, rarity, weight_modifier: 1.0 }
+        Self {
+            item_id,
+            rarity,
+            weight_modifier: 1.0,
+        }
     }
 }
 
@@ -116,7 +120,10 @@ pub struct LootTable<T = String> {
 
 impl<T> Default for LootTable<T> {
     fn default() -> Self {
-        Self { entries: Vec::new(), guaranteed_drops: Vec::new() }
+        Self {
+            entries: Vec::new(),
+            guaranteed_drops: Vec::new(),
+        }
     }
 }
 

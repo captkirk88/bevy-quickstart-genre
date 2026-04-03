@@ -23,19 +23,22 @@ pub mod adventure;
 #[cfg(feature = "persistence")]
 pub mod persistence;
 
+#[cfg(feature = "quest")]
+pub mod quest;
+
 // Genres
-#[cfg(feature = "rpg")]
-pub mod rpg;
-#[cfg(feature = "strategy")]
-pub mod strategy;
 #[cfg(feature = "action")]
 pub mod action;
-#[cfg(feature = "roguelike")]
-pub mod roguelike;
 #[cfg(feature = "automation")]
 pub mod automation;
 #[cfg(feature = "mystery")]
 pub mod mystery;
+#[cfg(feature = "roguelike")]
+pub mod roguelike;
+#[cfg(feature = "rpg")]
+pub mod rpg;
+#[cfg(feature = "strategy")]
+pub mod strategy;
 
 // A small, intentionally minimal prelude for convenience when multiple features are enabled.
 pub mod prelude {
@@ -53,6 +56,10 @@ pub mod prelude {
     #[cfg(feature = "idle")]
     #[allow(ambiguous_glob_reexports)]
     pub use crate::subgenre::idle::*;
+
+    #[cfg(feature = "quest")]
+    #[allow(ambiguous_glob_reexports)]
+    pub use crate::quest::*;
 
     #[cfg(feature = "rpg")]
     #[allow(ambiguous_glob_reexports)]
