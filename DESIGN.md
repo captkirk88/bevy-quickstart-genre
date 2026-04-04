@@ -18,6 +18,13 @@
 - `AutomationConfig` provides global defaults (e.g., default transfer attach distance and default conveyor rate).
 - Recipes are explicit mappings of `inputs` -> `amount` consumed per batch and `outputs` -> `amount` produced per batch; each completed batch (machine progress >= 1.0) atomically consumes inputs and produces all outputs. If inputs are missing, the machine will be stopped and a `MachineStoppedEvent` emitted.
 
+## Card design notes
+
+- `card` is a reusable subgenre rather than a full card-game ruleset. It focuses on the shared state almost every deckbuilder or battler needs: a `Card` marker, `CardOwner`, `CardZone`, and `CardZoneOrder`.
+- `CardDeck` lives on the owning entity and defines hand limits, per-turn draw count, and whether discard should be reshuffled automatically.
+- `CardGenre` handles `DrawCardsRequest` events, emits `CardMovedEvent` and `CardDrawnEvent`, and uses deterministic shuffling through `core::Dice` so tests remain reproducible.
+- When `turn_based` is also enabled, `CardGenre` listens for `TurnStartEvent` and draws cards automatically for the active entity, which keeps the feature usable alongside existing genres without extra glue code.
+
 ## Strategy design notes
 
 - `strategy` provides lightweight unit and building components and example systems implementing unit production, movement, and combat.

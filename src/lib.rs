@@ -5,7 +5,7 @@
 //! Features:
 //! - `core` (default): Basic components, resources and traits for genre systems.
 //! - `rpg`, `strategy`, `action`, `roguelike`: Genre modules that add components/systems.
-//! - `turn_based`, `real_time`: Subgenre plug-ins that can be activated independently.
+//! - `turn_based`, `real_time`, `idle`, `card`: Subgenre plug-ins that can be activated independently.
 
 // Re-export the core prelude when core feature is enabled.
 #[cfg(feature = "core")]
@@ -13,8 +13,13 @@ pub mod core;
 #[cfg(feature = "core")]
 pub use core::prelude::*;
 
-// Subgenres (enabled when either turn_based or real_time feature is active)
-#[cfg(any(feature = "turn_based", feature = "real_time", feature = "idle"))]
+// Subgenres (enabled when any subgenre feature is active)
+#[cfg(any(
+    feature = "turn_based",
+    feature = "real_time",
+    feature = "idle",
+    feature = "card"
+))]
 pub mod subgenre;
 
 #[cfg(feature = "adventure")]
@@ -56,6 +61,10 @@ pub mod prelude {
     #[cfg(feature = "idle")]
     #[allow(ambiguous_glob_reexports)]
     pub use crate::subgenre::idle::*;
+
+    #[cfg(feature = "card")]
+    #[allow(ambiguous_glob_reexports)]
+    pub use crate::subgenre::card::*;
 
     #[cfg(feature = "quest")]
     #[allow(ambiguous_glob_reexports)]

@@ -62,6 +62,7 @@ turn_based = ["core"]
 real_time = ["core"]
 idle = ["core"]
 adventure = ["core"]
+card = ["core"]
 # Optional JSON persistence helpers (enable with `--features persistence`)
 # Persistence currently targets idle resources and therefore depends on `idle`.
 # Also include the `sysdirs` crate to provide a platform-aware default save directory.
@@ -149,6 +150,11 @@ required-features = ["idle"]
 name = "adventure_demo"
 path = "examples/adventure_demo.rs"
 required-features = ["adventure"]
+
+[[example]]
+name = "card_demo"
+path = "examples/card_demo.rs"
+required-features = ["card", "turn_based"]
 
 [[example]]
 name = "bevy_pkv_demo"

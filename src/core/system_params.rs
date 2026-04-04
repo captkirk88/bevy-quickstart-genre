@@ -1,5 +1,14 @@
 use bevy::{ecs::system::SystemParam, prelude::*};
 
+#[cfg(feature = "card")]
+use crate::core::Dice;
+
+#[cfg(feature = "card")]
+use crate::subgenre::card::{
+    Card, CardDeck, CardDrawnEvent, CardMovedEvent, CardOperationError, CardOwner, CardShuffleSeed,
+    CardShuffledEvent, CardZone, CardZoneOrder,
+};
+
 #[cfg(feature = "rpg")]
 use crate::rpg::{Experience, Level, SkillTree};
 
@@ -54,6 +63,224 @@ impl<'w> Idle<'w> {
     /// Attempt to spend currency; returns true if successful, false if insufficient funds.
     pub fn spend(&mut self, key: impl Into<String>, amount: f64) -> bool {
         self.wallet.spend(&key.into(), amount)
+    }
+}
+
+#[cfg(feature = "card")]
+#[derive(SystemParam)]
+pub struct Cards<'w, 's> {
+    cards: ParamSet<
+        'w,
+        's,
+        (
+            Query<
+                'w,
+                's,
+                (
+                    Entity,
+                    &'static CardOwner,
+                    &'static CardZone,
+                    &'static CardZoneOrder,
+                ),
+                With<Card>,
+            >,
+            Query<
+                'w,
+                's,
+                (
+                    &'static CardOwner,
+                    &'static mut CardZone,
+                    &'static mut CardZoneOrder,
+                ),
+                With<Card>,
+            >,
+        ),
+    >,
+    decks: Query<'w, 's, &'static CardDeck>,
+    shuffle_seed: ResMut<'w, CardShuffleSeed>,
+    commands: Commands<'w, 's>,
+}
+
+#[cfg(feature = "card")]
+impl<'w, 's> Cards<'w, 's> {
+    pub fn hand_count(&mut self, owner: Entity) -> usize {
+        self.zone_count(owner, CardZone::Hand)
+    }
+
+    pub fn zone_count(&mut self, owner: Entity, zone: CardZone) -> usize {
+        self.cards
+            .p0()
+            .iter()
+            .filter(|(_, card_owner, card_zone, _)| card_owner.0 == owner && **card_zone == zone)
+            .count()
+    }
+
+    pub fn draw(&mut self, owner: Entity) -> Option<Entity> {
+        let hand_limit = self.hand_limit(owner);
+        if self.hand_count(owner) >= hand_limit {
+            return None;
+        }
+
+        let mut top_card = self.top_card_in_zone(owner, CardZone::DrawPile);
+        if top_card.is_none() && self.reshuffle_discards(owner) {
+            let reshuffled = self.shuffle_discard_into_deck(owner);
+            if reshuffled > 0 {
+                top_card = self.top_card_in_zone(owner, CardZone::DrawPile);
+            }
+        }
+
+        let card = top_card?;
+        if self.move_to(card, CardZone::Hand).is_err() {
+            return None;
+        }
+
+        self.commands.trigger(CardDrawnEvent { owner, card });
+        Some(card)
+    }
+
+    pub fn draw_many(&mut self, owner: Entity, count: usize) -> usize {
+        let mut drawn = 0;
+        for _ in 0..count {
+            if self.draw(owner).is_some() {
+                drawn += 1;
+            } else {
+                break;
+            }
+        }
+        drawn
+    }
+
+    pub fn move_to(&mut self, card: Entity, zone: CardZone) -> Result<(), CardOperationError> {
+        let (owner, from_zone) = {
+            let cards = self.cards.p0();
+            let Some((_, card_owner, card_zone, _)) =
+                cards.iter().find(|(entity, _, _, _)| *entity == card)
+            else {
+                return Err(CardOperationError::UnknownCard(card));
+            };
+            (card_owner.0, *card_zone)
+        };
+
+        let next_order = self.next_order(owner, zone);
+        {
+            let mut cards = self.cards.p1();
+            let Ok((_card_owner, mut card_zone, mut order)) = cards.get_mut(card) else {
+                return Err(CardOperationError::UnknownCard(card));
+            };
+            *card_zone = zone;
+            order.0 = next_order;
+        }
+
+        self.commands.trigger(CardMovedEvent {
+            card,
+            owner,
+            from: from_zone,
+            to: zone,
+        });
+
+        Ok(())
+    }
+
+    /// Move a card into the discard pile.
+    pub fn discard(&mut self, card: Entity) -> Result<(), CardOperationError> {
+        self.move_to(card, CardZone::DiscardPile)
+    }
+
+    /// Move a card into the in-play zone.
+    pub fn play(&mut self, card: Entity) -> Result<(), CardOperationError> {
+        self.move_to(card, CardZone::InPlay)
+    }
+
+    /// Shuffle the discard pile back into the draw pile for the given owner, returning
+    /// the number of cards that were reshuffled.
+    pub fn shuffle_discard_into_deck(&mut self, owner: Entity) -> usize {
+        let mut discard_cards: Vec<Entity> = self
+            .cards
+            .p0()
+            .iter()
+            .filter(|(_, card_owner, zone, _)| {
+                card_owner.0 == owner && **zone == CardZone::DiscardPile
+            })
+            .map(|(entity, _, _, _)| entity)
+            .collect();
+
+        if discard_cards.is_empty() {
+            return 0;
+        }
+
+        let mut dice = Dice::new(self.shuffle_seed.0, 1);
+        let mut end = discard_cards.len();
+        while end > 1 {
+            let Ok(sides) = u32::try_from(end) else {
+                break;
+            };
+            let Ok(swap_index) = usize::try_from(dice.roll_sides(sides)) else {
+                break;
+            };
+            discard_cards.swap(end - 1, swap_index);
+            end -= 1;
+        }
+        self.shuffle_seed.0 = dice.seed;
+
+        for (index, card) in discard_cards.iter().copied().enumerate() {
+            let Ok(order) = u32::try_from(index) else {
+                break;
+            };
+
+            {
+                let mut cards = self.cards.p1();
+                let Ok((_card_owner, mut zone, mut card_order)) = cards.get_mut(card) else {
+                    continue;
+                };
+                *zone = CardZone::DrawPile;
+                card_order.0 = order;
+            }
+
+            self.commands.trigger(CardMovedEvent {
+                card,
+                owner,
+                from: CardZone::DiscardPile,
+                to: CardZone::DrawPile,
+            });
+        }
+
+        self.commands.trigger(CardShuffledEvent {
+            owner,
+            card_count: discard_cards.len(),
+        });
+
+        discard_cards.len()
+    }
+
+    fn hand_limit(&self, owner: Entity) -> usize {
+        self.decks
+            .get(owner)
+            .map_or(usize::MAX, |deck| deck.max_hand_size)
+    }
+
+    fn reshuffle_discards(&self, owner: Entity) -> bool {
+        self.decks
+            .get(owner)
+            .map_or(true, |deck| deck.reshuffle_discards)
+    }
+
+    fn top_card_in_zone(&mut self, owner: Entity, zone: CardZone) -> Option<Entity> {
+        self.cards
+            .p0()
+            .iter()
+            .filter(|(_, card_owner, card_zone, _)| card_owner.0 == owner && **card_zone == zone)
+            .min_by_key(|(_, _, _, order)| order.0)
+            .map(|(entity, _, _, _)| entity)
+    }
+
+    fn next_order(&mut self, owner: Entity, zone: CardZone) -> u32 {
+        self.cards
+            .p0()
+            .iter()
+            .filter(|(_, card_owner, card_zone, _)| card_owner.0 == owner && **card_zone == zone)
+            .map(|(_, _, _, order)| order.0)
+            .max()
+            .map_or(0, |value| value.saturating_add(1))
     }
 }
 
@@ -143,7 +370,7 @@ impl<'w, 's> Automation<'w, 's> {
             &self.transforms,
             &mut self.belts,
             &mut self.commands,
-            self.config.as_deref(),
+            self.config.as_ref().map(|config| &**config),
         )
     }
 }
@@ -283,7 +510,7 @@ impl<'w> Quest<'w> {
     }
 
     pub fn export_journal(&self) -> QuestJournalAsset {
-        QuestJournalAsset::from_state(&self.state)
+        QuestJournalAsset::from_state(self.state.as_ref())
     }
 
     pub fn import_journal(&mut self, journal: &QuestJournalAsset) {
@@ -360,6 +587,51 @@ mod tests {
             p.credit("gold", 10.0);
             assert!(p.balance("gold") >= 10.0);
             assert!(p.multiplier() >= 1.0);
+        });
+
+        app.update();
+    }
+
+    #[cfg(feature = "card")]
+    #[test]
+    fn card_param_draws_and_moves_cards() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.add_plugins(GenrePlugin(crate::subgenre::card::CardGenre::default()));
+
+        let owner = app
+            .world_mut()
+            .spawn(crate::subgenre::card::CardDeck::default())
+            .id();
+
+        for index in 0_u32..3 {
+            app.world_mut().spawn((
+                crate::subgenre::card::Card,
+                crate::subgenre::card::CardOwner(owner),
+                crate::subgenre::card::CardZone::DrawPile,
+                crate::subgenre::card::CardZoneOrder(index),
+            ));
+        }
+
+        app.add_systems(Update, move |mut cards: Cards| {
+            assert_eq!(
+                cards.zone_count(owner, crate::subgenre::card::CardZone::DrawPile),
+                3
+            );
+            let first_card = cards.draw(owner);
+            assert!(first_card.is_some(), "expected to draw a card into hand");
+            assert_eq!(cards.hand_count(owner), 1);
+
+            let Some(card) = first_card else {
+                return;
+            };
+
+            let discarded = cards.discard(card);
+            assert!(discarded.is_ok(), "expected discard to succeed");
+            assert_eq!(
+                cards.zone_count(owner, crate::subgenre::card::CardZone::DiscardPile),
+                1
+            );
         });
 
         app.update();

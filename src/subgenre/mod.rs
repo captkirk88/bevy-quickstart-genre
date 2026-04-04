@@ -6,4 +6,7 @@ pub mod real_time;
 #[cfg(feature = "idle")]
 pub mod idle;
 
+#[cfg(feature = "card")]
+pub mod card;
+
 pub struct CommandsExt;

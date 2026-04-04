@@ -14,6 +14,8 @@ Lightweight Bevy utilities for experimenting with game genres and subgenres.
 - quest: Cross-genre quest definitions, progress tracking, and checker-driven objectives
 - turn_based: Subgenre plugin providing turn progression
 - real_time: Subgenre mode for real-time games
+- idle: Subgenre helpers for clicker and offline progression loops
+- card: Subgenre helpers for deck, hand, discard, draw, and reshuffle flows
 
 Quickstart
 
@@ -29,6 +31,7 @@ Enable features when depending on the crate or running examples.
 - `roguelike_turn_based` — features: `roguelike turn_based`
 - `roguelike_real_time` — features: `roguelike real_time`
 - `idle_demo` — features: `idle` (add `persistence` to test save/load helpers)
+- `card_demo` — features: `card turn_based` (shows automatic turn-start draws plus manual draw requests)
 - `automation_demo` — features: `automation` (automation recipes, transfers, production stats)
 - `mystery_demo` — features: `mystery` (mystery clue discovery and tracking)
 - `adventure_demo` — features: `adventure` (chapter-based progression)
@@ -71,5 +74,6 @@ Design notes
 
 - Each genre is a small `Genre` implementation. The crate exposes `GenrePlugin` to add them to a Bevy `App`.
 - Subgenres like `turn_based` expose small manager plugins and events that genres can optionally hook into.
+- `card` adds ECS-first card state primitives only: card ownership, zone/order tracking, draw requests, and discard reshuffling without imposing any UI or rendering model.
 - The feature flags allow conditional compilation so projects only pay for what they use.
 - `quest` provides authored `QuestAsset` definitions, saveable `QuestJournalAsset` snapshots, and a `QuestCheckerRegistry` that maps checker ids to Bevy systems using `In<QuestCheckContext>`.

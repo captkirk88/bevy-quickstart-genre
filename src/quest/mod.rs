@@ -174,7 +174,12 @@ impl QuestState {
     pub fn is_available(&self, quest_id: &str) -> bool {
         self.quests
             .get(quest_id)
-            .map(|progress| matches!(progress.status, QuestStatus::Available | QuestStatus::Active))
+            .map(|progress| {
+                matches!(
+                    progress.status,
+                    QuestStatus::Available | QuestStatus::Active
+                )
+            })
             .unwrap_or(false)
     }
 

@@ -22,6 +22,8 @@ pub mod prelude {
     pub use super::system_params::Adventure;
     #[cfg(feature = "automation")]
     pub use super::system_params::Automation;
+    #[cfg(feature = "card")]
+    pub use super::system_params::Cards;
     #[cfg(feature = "idle")]
     pub use super::system_params::Idle;
     #[cfg(feature = "mystery")]
@@ -48,6 +50,8 @@ pub use system_params::Action;
 pub use system_params::Adventure;
 #[cfg(feature = "automation")]
 pub use system_params::Automation;
+#[cfg(feature = "card")]
+pub use system_params::Cards;
 #[cfg(feature = "idle")]
 pub use system_params::Idle;
 #[cfg(feature = "mystery")]
